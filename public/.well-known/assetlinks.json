@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "br.com.ajpvip.portal",
+    "sha256_cert_fingerprints": ["AB:61:40:33:26:31:3D:70:EF:48:18:5F:5E:A4:56:5E:F8:3C:C0:81:41:0B:80:C0:41:50:91:BE:6D:B0:04:88"]
+  }
+}]
