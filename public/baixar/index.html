@@ -21,7 +21,7 @@ async function baixar(){
     const partes=["ajpvip.parte01.txt", "ajpvip.parte02.txt", "ajpvip.parte03.txt", "ajpvip.parte04.txt", "ajpvip.parte05.txt"]; let b64='';
     for(let i=0;i<partes.length;i++){
       st.textContent='Baixando... '+Math.round(i/partes.length*100)+'%';
-      const r=await fetch(partes[i]); if(!r.ok) throw new Error('falha');
+      const r=await fetch('/baixar/'+partes[i]); if(!r.ok) throw new Error('falha');
       b64+=(await r.text()).trim();
     }
     st.textContent='Preparando instalação...';
