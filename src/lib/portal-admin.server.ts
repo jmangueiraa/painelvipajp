@@ -4,8 +4,8 @@ import { computeClientServerCostCents, getClientAccessCount } from "@/lib/client
 import type { ClientStatus } from "@/lib/status";
 
 const ADMIN_USERNAME = (process.env.PORTAL_ADMIN_USERNAME || "jmangueira").trim();
-// SHA-256 of "ajpvip-portal-adm:jesus33" (default fallback when PORTAL_ADMIN_PASSWORD env is unset)
-const DEFAULT_ADMIN_PASS_HASH = "05399a51ae2ee8c27ed5581728eaa7e0bf5c1199a826f8d5d5eac95858e79534";
+// Hash da senha do admin (fallback quando PORTAL_ADMIN_PASSWORD nao esta definida)
+const DEFAULT_ADMIN_PASS_HASH = "e00efd2448c9c7341708296c0718d9bfd57138683ff3d79393baa29d3e93b406";
 // Legacy shared secret key for database RPC verification
 const LEGACY_RPC_ADMIN_KEY = "77c831de3eeaacea20c05c3e5362893ebabc86f4278cec9206f25a5970a9bcb0";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
