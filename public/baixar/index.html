@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Baixar app AJP VIP</title>
+<style>body{margin:0;background:#000;color:#fff;font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}
+h1{font-size:28px;margin:16px 0 8px}h1 span{color:#ff5500}p{color:#ccc;line-height:1.5}
+button{background:#ff5500;color:#fff;border:0;border-radius:14px;padding:16px 28px;font-size:18px;font-weight:700;cursor:pointer;width:100%;max-width:340px}
+button:disabled{opacity:.6}#status{margin-top:14px;font-size:14px;color:#aaa;min-height:20px}</style></head>
+<body><main>
+<div style="font-size:64px">🦊</div>
+<h1>App <span>AJP VIP</span></h1>
+<p>Toque no botão para baixar o aplicativo Android.<br>Depois abra o arquivo baixado e toque em <b>Instalar</b>.<br>Se o celular pedir, permita instalar de fontes desconhecidas.</p>
+<button id="btn" onclick="baixar()">📱 Baixar o app</button>
+<div id="status"></div>
+</main>
+<script>
+async function baixar(){
+  const btn=document.getElementById('btn'), st=document.getElementById('status');
+  btn.disabled=true;
+  try{
+    const partes=["ajpvip.parte01.txt", "ajpvip.parte02.txt", "ajpvip.parte03.txt", "ajpvip.parte04.txt", "ajpvip.parte05.txt"]; let b64='';
+    for(let i=0;i<partes.length;i++){
+      st.textContent='Baixando... '+Math.round(i/partes.length*100)+'%';
+      const r=await fetch(partes[i]); if(!r.ok) throw new Error('falha');
+      b64+=(await r.text()).trim();
+    }
+    st.textContent='Preparando instalação...';
+    const bin=atob(b64); const bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+    const blob=new Blob([bytes],{type:'application/vnd.android.package-archive'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='AJP-VIP.apk';
+    document.body.appendChild(a); a.click(); a.remove();
+    st.textContent='Download concluído! Abra o arquivo AJP-VIP.apk para instalar.';
+  }catch(e){ st.textContent='Algo deu errado. Verifique a internet e tente de novo.'; }
+  btn.disabled=false;
+}
+</script></body></html>
