@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getPortalToken, portalFetch, setPortalToken } from "@/lib/portal-client";
 import { useRegisterPortalSW, InstallAppCard } from "@/components/portal/install-app-card";
+import { AppDownloadPopup } from "@/components/portal/app-download-popup";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/portal/")({
@@ -273,6 +274,8 @@ function PortalLoginPage() {
           </div>
         </form>
       </div>
+
+      <AppDownloadPopup />
 
       {/* Optional Install PWA Card */}
       <div className="w-full max-w-[370px] sm:max-w-md mt-3.5 z-10">
