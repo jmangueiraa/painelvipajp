@@ -115,6 +115,14 @@ export async function silentRefreshSession(): Promise<RefreshResult> {
   }
 }
 
+function isUnknownActionError(body: unknown): boolean {
+  const message = String((body as { error?: unknown } | null)?.error ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return message.includes("acao desconhecida") || message.includes("unknown action");
+}
+
 export async function portalFetch<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const token = getPortalToken();
   const headers: Record<string, string> = {
@@ -145,16 +153,31 @@ export async function portalFetch<T = unknown>(path: string, init?: RequestInit)
 
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (targetUrl !== path && res.status >= 500) {
+    // "Ação desconhecida" garante que o backend remoto não executou nada
+    // (ex.: ação nova ainda não sincronizada no Lovable), então repetir uma
+    // única vez no same-origin não duplica o envio. Outros erros 4xx não
+    // são repetidos, pois podem ter executado ou ser rejeição legítima.
+    const unknownAction = isUnknownActionError(body);
+    if (targetUrl !== path && (res.status >= 500 || unknownAction)) {
       try {
         const localRes = await fetch(path, { ...init, headers });
         const localBody = await localRes.json().catch(() => ({}));
         if (localRes.ok) return localBody as T;
-      } catch {
-        // fallback
+        if (unknownAction) {
+          throw new PortalFetchError(
+            (localBody as { error?: string }).error || `HTTP ${localRes.status}`,
+            localRes.status,
+          );
+        }
+      } catch (err) {
+        if (err instanceof PortalFetchError) throw err;
+        // fallback indisponível: mantém o erro original abaixo
       }
     }
-    throw new PortalFetchError((body as { error?: string }).error || `HTTP ${res.status}`, res.status);
+    throw new PortalFetchError(
+      (body as { error?: string }).error || `HTTP ${res.status}`,
+      res.status,
+    );
   }
   return body as T;
 }
