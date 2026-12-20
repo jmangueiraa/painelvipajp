@@ -510,6 +510,30 @@ export const Route = createFileRoute("/api/public/portal/admin")({
             return json({ ok: true }, request);
           }
 
+          if (action === "send_reactivation_test") {
+            const { sendReactivationTest } = await import("@/lib/reactivation.server");
+            return json(
+              await sendReactivationTest({
+                ownerId,
+                phone: String(body.phone ?? ""),
+                message: String(body.message ?? ""),
+              }),
+              request,
+            );
+          }
+
+          if (action === "send_reactivation_client") {
+            const { sendReactivationToClient } = await import("@/lib/reactivation.server");
+            return json(
+              await sendReactivationToClient({
+                ownerId,
+                clientId: String(body.client_id ?? ""),
+                template: String(body.template ?? ""),
+              }),
+              request,
+            );
+          }
+
           if (action === "get_online_connections") {
             const { fetchOnlineConnections } = await import("@/lib/iptv-server-api.server");
             const data = await fetchOnlineConnections(ownerId);

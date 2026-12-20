@@ -1,5 +1,6 @@
 import React, { Component, type ReactNode, useEffect, useMemo, useState } from "react";
 import { EvolutionPortalCard } from "@/components/portal/evolution-portal-card";
+import { ReactivationAdminPanel } from "@/components/portal/reactivation-admin-panel";
 import { ServerOverviewCards } from "@/components/portal/server-overview-cards";
 import { dueThisMonth, serverClientsQueryOptions, type ServerClientStatusFilter } from "@/lib/server-client-summary";
 import { ServerClientActions } from "@/components/portal/server-client-actions";
@@ -24,6 +25,7 @@ import {
   Lock,
   LogOut,
   MessageCircle,
+  MessageCircleHeart,
   Monitor,
   Pencil,
   PlayCircle,
@@ -80,7 +82,7 @@ import {
   normalizeBrPhone,
 } from "@/lib/whatsapp-message";
 
-export type AdminSubView = "home" | "loja" | "apis" | "apk" | "config" | "iptv" | "server_clients" | "local_clients";
+export type AdminSubView = "home" | "loja" | "apis" | "apk" | "config" | "iptv" | "server_clients" | "local_clients" | "reativacao";
 export type ClientFilter =
   | "todos"
   | "ativos"
@@ -621,6 +623,13 @@ export function PortalAdminPanel({
                 icon={<Settings className="h-5 w-5" />}
                 onClick={() => setSubView("config")}
               />
+              <QuickActionTile
+                label="Reativação"
+                subLabel="WHATSAPP"
+                badgeClass="bg-emerald-100/80 text-emerald-600"
+                icon={<MessageCircleHeart className="h-5 w-5" />}
+                onClick={() => setSubView("reativacao")}
+              />
             </div>
           </div>
         </div>
@@ -629,6 +638,14 @@ export function PortalAdminPanel({
       {/* ===================================================================== */}
       {/* SUBMÓDULOS DENTRO DA ABA ADMIN                                        */}
       {/* ===================================================================== */}
+      {activeTab === "admin" && subView === "reativacao" && (
+        <ReactivationAdminPanel
+          clients={data.clients}
+          today={data.today}
+          evolutionConfigured={data.settings.evolution_configured}
+          onBack={() => setSubView("home")}
+        />
+      )}
       {activeTab === "admin" && subView === "loja" && (
         <AdminLojaSubView data={data} onBack={() => setSubView("home")} onChanged={invalidateAdmin} />
       )}
@@ -799,6 +816,7 @@ export function PortalAdminPanel({
           <div className="bg-white rounded-2xl shadow-sm border border-slate-100 divide-y divide-slate-100 overflow-hidden">
             {[
               { label: "Gerenciar Clientes (Banco Local)", view: "local_clients" as AdminSubView, icon: Users },
+              { label: "Reativação de Ex-clientes (WhatsApp)", view: "reativacao" as AdminSubView, icon: MessageCircleHeart },
               { label: "Loja (Produtos & Lucros)", view: "loja" as AdminSubView, icon: ShoppingBag },
               { label: "API e Integrações (MP, Telegram, Evolution API)", view: "apis" as AdminSubView, icon: Plug },
               { label: "APK Ativo & Adoção PWA", view: "apk" as AdminSubView, icon: Smartphone },
