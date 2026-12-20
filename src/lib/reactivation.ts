@@ -140,7 +140,11 @@ export function renderReactivationMessage(
 export const REACTIVATION_WHATSAPP_ACTION = "send_client_whatsapp";
 
 export function buildReactivationWhatsAppPayload(phone: string, message: string) {
-  return { phone: phone.trim(), message: message.trim() };
+  // A Evolution API espera o número internacional (DDI 55 + DDD + número);
+  // sem o DDI ela responde HTTP 400 mesmo com a instância conectada.
+  const normalized = normalizeBrazilPhoneForWhatsApp(phone);
+  if (!normalized) throw new Error("Informe um WhatsApp brasileiro válido.");
+  return { phone: normalized, message: message.trim() };
 }
 
 export function buildReactivationClientPayload(

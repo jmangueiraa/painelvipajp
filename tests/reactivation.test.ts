@@ -50,12 +50,20 @@ describe("reactivation helpers", () => {
     );
   });
 
-  test("builds the legacy send_client_whatsapp payload", () => {
+  test("builds the legacy send_client_whatsapp payload with DDI 55", () => {
     expect(REACTIVATION_WHATSAPP_ACTION).toBe("send_client_whatsapp");
+    // Sem DDI a Evolution responde HTTP 400: o payload sempre leva 55.
     expect(buildReactivationWhatsAppPayload(" 16997855438 ", " Oi ")).toEqual({
-      phone: "16997855438",
+      phone: "5516997855438",
       message: "Oi",
     });
+    expect(buildReactivationWhatsAppPayload("(16) 99785-5438", "Oi").phone).toBe(
+      "5516997855438",
+    );
+    expect(buildReactivationWhatsAppPayload("+55 16 99785-5438", "Oi").phone).toBe(
+      "5516997855438",
+    );
+    expect(() => buildReactivationWhatsAppPayload("123", "Oi")).toThrow();
     expect(
       buildReactivationClientPayload("Oi, {nome}! Plano {plano}.", {
         id: "1",
@@ -63,7 +71,7 @@ describe("reactivation helpers", () => {
         phone: "16997855438",
         plan_name: "MENSAL 1 TELA",
       }),
-    ).toEqual({ phone: "16997855438", message: "Oi, Maria! Plano MENSAL 1 TELA." });
+    ).toEqual({ phone: "5516997855438", message: "Oi, Maria! Plano MENSAL 1 TELA." });
   });
 
   test("clamps the interval between sends to a safe range", () => {
