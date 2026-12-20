@@ -62,12 +62,21 @@ const INPUT_CLASS =
 const TEXTAREA_CLASS =
   "rounded-xl bg-slate-50 text-slate-900 placeholder:text-slate-400 border border-slate-200 px-3 py-2.5 text-xs font-medium shadow-none focus-visible:bg-white focus-visible:border-[#FF5500] focus-visible:ring-2 focus-visible:ring-[#FF5500]/15 [color-scheme:light]";
 
-function adminPost<T>(action: string, payload: Record<string, unknown> = {}) {
+function adminPost<T>(
+  action: string,
+  payload: Record<string, unknown> = {},
+  timeoutMs?: number,
+) {
   return portalFetch<T>("/api/public/portal/admin", {
     method: "POST",
     body: JSON.stringify({ action, ...payload }),
+    ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
   });
 }
+
+const TEST_SEND_TIMEOUT_MS = 30_000;
+
+type TestResult = { ok: boolean; message: string };
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -91,6 +100,7 @@ export function ReactivationAdminPanel({
   const [testPhone, setTestPhone] = useState("16997855438");
   const [testMessage, setTestMessage] = useState(REACTIVATION_TEST_MESSAGE);
   const [sendingTest, setSendingTest] = useState(false);
+  const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [results, setResults] = useState<Record<string, SendResult>>({});
@@ -145,22 +155,42 @@ export function ReactivationAdminPanel({
 
   async function sendTest() {
     if (!isValidBrazilPhone(testPhone)) {
-      toast.error("Informe um WhatsApp brasileiro válido para o teste.");
+      const message = "Informe um WhatsApp brasileiro válido para o teste.";
+      setTestResult({ ok: false, message });
+      toast.error(message);
       return;
     }
     if (!testMessage.trim()) {
-      toast.error("Escreva a mensagem de teste.");
+      const message = "Escreva a mensagem de teste.";
+      setTestResult({ ok: false, message });
+      toast.error(message);
       return;
     }
     setSendingTest(true);
+    setTestResult(null);
     try {
-      await adminPost("send_reactivation_test", {
-        phone: testPhone,
-        message: testMessage.trim(),
-      });
-      toast.success("Teste enviado pela Evolution. Confira se chegou no celular.");
+      await adminPost(
+        "send_reactivation_test",
+        {
+          phone: testPhone,
+          message: testMessage.trim(),
+        },
+        TEST_SEND_TIMEOUT_MS,
+      );
+      const message = "Teste enviado pela Evolution. Confira se chegou no celular.";
+      setTestResult({ ok: true, message });
+      toast.success(message);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Falha ao enviar o teste.");
+      const isTimeout =
+        error instanceof DOMException &&
+        (error.name === "TimeoutError" || error.name === "AbortError");
+      const message = isTimeout
+        ? "O envio demorou demais e a tela parou de esperar. A mensagem pode ter sido enviada — confira o celular antes de tentar de novo."
+        : error instanceof Error
+          ? error.message
+          : "Falha ao enviar o teste.";
+      setTestResult({ ok: false, message });
+      toast.error(message);
     } finally {
       setSendingTest(false);
     }
@@ -221,8 +251,10 @@ export function ReactivationAdminPanel({
     }
   }
 
-  const canSendBatch =
-    evolutionConfigured && selectedClients.length > 0 && template.trim().length > 0 && !sending;
+  // Não bloquear pelo evolutionConfigured do snapshot: o backend que monta o
+  // snapshot pode estar desatualizado e não trazer o campo, mesmo com a
+  // Evolution conectada. Quem valida de verdade é o servidor no envio.
+  const canSendBatch = selectedClients.length > 0 && template.trim().length > 0 && !sending;
 
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
@@ -247,9 +279,11 @@ export function ReactivationAdminPanel({
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex gap-3">
           <TriangleAlert className="h-5 w-5 text-amber-600 shrink-0" />
           <div className="text-xs text-amber-900">
-            <p className="font-extrabold">Evolution API não configurada</p>
+            <p className="font-extrabold">Evolution não reconhecida como configurada nesta tela</p>
             <p className="mt-1">
-              Configure e conecte a instância em API e Integrações antes de enviar.
+              Isso pode ser só o painel desatualizado. Você pode tentar enviar mesmo assim — o
+              servidor confere a configuração real e mostra o erro aqui se faltar algo. Para
+              conferir a instância, abra API e Integrações.
             </p>
           </div>
         </div>
@@ -321,7 +355,7 @@ export function ReactivationAdminPanel({
         <Button
           type="button"
           variant="outline"
-          disabled={!evolutionConfigured || sendingTest || sending}
+          disabled={sendingTest || sending}
           onClick={() => void sendTest()}
           className="w-full h-10 rounded-2xl font-extrabold"
         >
@@ -330,8 +364,34 @@ export function ReactivationAdminPanel({
           ) : (
             <Send className="h-4 w-4 mr-2" />
           )}
-          Enviar teste
+          {sendingTest ? "Enviando teste..." : "Enviar teste"}
         </Button>
+        {testResult && (
+          <div
+            role="status"
+            className={
+              testResult.ok
+                ? "rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 flex gap-2.5"
+                : "rounded-2xl border border-red-200 bg-red-50 p-3.5 flex gap-2.5"
+            }
+          >
+            {testResult.ok ? (
+              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+            ) : (
+              <XCircle className="h-5 w-5 text-red-600 shrink-0" />
+            )}
+            <p
+              className={
+                testResult.ok
+                  ? "text-xs font-bold text-emerald-900"
+                  : "text-xs font-bold text-red-900"
+              }
+            >
+              {testResult.ok ? "Teste enviado: " : "Erro no teste: "}
+              <span className="font-medium">{testResult.message}</span>
+            </p>
+          </div>
+        )}
       </section>
 
       <section className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
