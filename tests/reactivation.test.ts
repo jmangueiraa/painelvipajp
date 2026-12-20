@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+  REACTIVATION_WHATSAPP_ACTION,
+  buildReactivationClientPayload,
+  buildReactivationWhatsAppPayload,
   clampReactivationIntervalSeconds,
   hasDoNotContactNote,
   isReactivationCandidate,
@@ -45,6 +48,22 @@ describe("reactivation helpers", () => {
     expect(renderReactivationMessage("Oi, {nome}!", { id: "2", name: "RB0025" })).toBe(
       "Oi, tudo bem!",
     );
+  });
+
+  test("builds the legacy send_client_whatsapp payload", () => {
+    expect(REACTIVATION_WHATSAPP_ACTION).toBe("send_client_whatsapp");
+    expect(buildReactivationWhatsAppPayload(" 16997855438 ", " Oi ")).toEqual({
+      phone: "16997855438",
+      message: "Oi",
+    });
+    expect(
+      buildReactivationClientPayload("Oi, {nome}! Plano {plano}.", {
+        id: "1",
+        name: "Maria Silva",
+        phone: "16997855438",
+        plan_name: "MENSAL 1 TELA",
+      }),
+    ).toEqual({ phone: "16997855438", message: "Oi, Maria! Plano MENSAL 1 TELA." });
   });
 
   test("clamps the interval between sends to a safe range", () => {

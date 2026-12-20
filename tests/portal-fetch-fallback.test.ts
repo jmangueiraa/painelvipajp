@@ -66,6 +66,23 @@ describe("portalFetch same-origin fallback", () => {
     expect(calls).toBe(1);
   });
 
+  test("does not retry legacy WhatsApp send on remote 500", async () => {
+    installBrowser();
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return jsonResponse({ error: "Evolution indisponível." }, 500);
+    }) as typeof fetch;
+
+    await expect(
+      portalFetch("/api/public/portal/admin", {
+        method: "POST",
+        body: JSON.stringify({ action: "send_client_whatsapp", phone: "1", message: "Oi" }),
+      }),
+    ).rejects.toThrow("Evolution indisponível.");
+    expect(calls).toBe(1);
+  });
+
   test("surfaces the same-origin error when the retry also fails", async () => {
     installBrowser();
     let calls = 0;

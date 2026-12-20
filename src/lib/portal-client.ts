@@ -115,6 +115,15 @@ export async function silentRefreshSession(): Promise<RefreshResult> {
   }
 }
 
+function isLegacyWhatsAppSend(init?: RequestInit): boolean {
+  try {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { action?: unknown };
+    return body.action === "send_client_whatsapp";
+  } catch {
+    return false;
+  }
+}
+
 function isUnknownActionError(body: unknown): boolean {
   const message = String((body as { error?: unknown } | null)?.error ?? "")
     .normalize("NFD")
@@ -140,7 +149,9 @@ export async function portalFetch<T = unknown>(path: string, init?: RequestInit)
   try {
     res = await fetch(targetUrl, { ...init, headers });
   } catch (err) {
-    if (targetUrl !== path) {
+    // Envio WhatsApp legado não é repetido em outro backend: resultado
+    // incerto (rede/timeout) pode já ter enviado e duplicaria a mensagem.
+    if (targetUrl !== path && !isLegacyWhatsAppSend(init)) {
       try {
         res = await fetch(path, { ...init, headers });
       } catch {
@@ -158,7 +169,10 @@ export async function portalFetch<T = unknown>(path: string, init?: RequestInit)
     // única vez no same-origin não duplica o envio. Outros erros 4xx não
     // são repetidos, pois podem ter executado ou ser rejeição legítima.
     const unknownAction = isUnknownActionError(body);
-    if (targetUrl !== path && (res.status >= 500 || unknownAction)) {
+    if (
+      targetUrl !== path &&
+      (unknownAction || (res.status >= 500 && !isLegacyWhatsAppSend(init)))
+    ) {
       try {
         const localRes = await fetch(path, { ...init, headers });
         const localBody = await localRes.json().catch(() => ({}));

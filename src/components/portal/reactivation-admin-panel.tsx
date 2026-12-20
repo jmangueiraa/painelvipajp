@@ -35,6 +35,9 @@ import {
   REACTIVATION_MESSAGE_MAX_LENGTH,
   REACTIVATION_MIN_INTERVAL_SECONDS,
   REACTIVATION_TEST_MESSAGE,
+  REACTIVATION_WHATSAPP_ACTION,
+  buildReactivationClientPayload,
+  buildReactivationWhatsAppPayload,
   clampReactivationIntervalSeconds,
   isReactivationCandidate,
   isValidBrazilPhone,
@@ -74,7 +77,7 @@ function adminPost<T>(
   });
 }
 
-const TEST_SEND_TIMEOUT_MS = 30_000;
+const SEND_TIMEOUT_MS = 30_000;
 
 type TestResult = { ok: boolean; message: string };
 
@@ -169,13 +172,12 @@ export function ReactivationAdminPanel({
     setSendingTest(true);
     setTestResult(null);
     try {
+      // Ação legada conhecida pelo backend Lovable: não cai no fallback
+      // same-origin, que não tem credencial administrativa do banco.
       await adminPost(
-        "send_reactivation_test",
-        {
-          phone: testPhone,
-          message: testMessage.trim(),
-        },
-        TEST_SEND_TIMEOUT_MS,
+        REACTIVATION_WHATSAPP_ACTION,
+        buildReactivationWhatsAppPayload(testPhone, testMessage),
+        SEND_TIMEOUT_MS,
       );
       const message = "Teste enviado pela Evolution. Confira se chegou no celular.";
       setTestResult({ ok: true, message });
@@ -220,19 +222,27 @@ export function ReactivationAdminPanel({
       }
       setResults((previous) => ({ ...previous, [client.id]: { state: "sending" } }));
       try {
-        await adminPost("send_reactivation_client", {
-          client_id: client.id,
-          template: template.trim(),
-        });
+        await adminPost(
+          REACTIVATION_WHATSAPP_ACTION,
+          buildReactivationClientPayload(template, client),
+          SEND_TIMEOUT_MS,
+        );
         sent += 1;
         setResults((previous) => ({ ...previous, [client.id]: { state: "sent" } }));
       } catch (error) {
         failed += 1;
+        const isTimeout =
+          error instanceof DOMException &&
+          (error.name === "TimeoutError" || error.name === "AbortError");
         setResults((previous) => ({
           ...previous,
           [client.id]: {
             state: "error",
-            error: error instanceof Error ? error.message : "Falha no envio",
+            error: isTimeout
+              ? "Tempo esgotado: a mensagem pode ter sido enviada. Não repetido."
+              : error instanceof Error
+                ? error.message
+                : "Falha no envio",
           },
         }));
       }

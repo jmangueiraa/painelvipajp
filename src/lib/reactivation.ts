@@ -132,6 +132,27 @@ export function renderReactivationMessage(
     .trim();
 }
 
+/**
+ * Ação legada de envio WhatsApp já existente no backend Lovable.
+ * A tela usa esta ação (phone + message) para não depender das ações novas
+ * de reativação nem de credencial de banco no deploy same-origin.
+ */
+export const REACTIVATION_WHATSAPP_ACTION = "send_client_whatsapp";
+
+export function buildReactivationWhatsAppPayload(phone: string, message: string) {
+  return { phone: phone.trim(), message: message.trim() };
+}
+
+export function buildReactivationClientPayload(
+  template: string,
+  client: ReactivationClientLike,
+) {
+  return buildReactivationWhatsAppPayload(
+    String(client.phone ?? ""),
+    renderReactivationMessage(template, client),
+  );
+}
+
 export function clampReactivationIntervalSeconds(value: unknown): number {
   const seconds = Math.round(Number(value));
   if (!Number.isFinite(seconds)) return REACTIVATION_DEFAULT_INTERVAL_SECONDS;
