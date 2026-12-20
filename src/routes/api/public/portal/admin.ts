@@ -74,16 +74,34 @@ export const Route = createFileRoute("/api/public/portal/admin")({
         try {
           const portalAdmin = await import("@/lib/portal-admin.server");
           const token = portalAdmin.extractPortalToken(request);
-          const admin = portalAdmin.verifyAdminToken(token);
-          if (!admin) {
-            return json({ error: "Acesso restrito ao administrador." }, request, { status: 401 });
-          }
 
           const body = (await request.json().catch(() => ({}))) as {
             action?: string;
             [key: string]: any;
           };
           const action = (body.action ?? "").trim();
+
+          let admin = portalAdmin.verifyAdminToken(token);
+          if (!admin) {
+            // O token e assinado pelo backend Lovable, cujo segredo difere do
+            // deploy same-origin. Somente nas acoes de reativacao, confirmamos
+            // o token no backend emissor; as demais acoes seguem exigindo a
+            // verificacao local.
+            const { REMOTE_VALIDATED_ACTIONS, verifyAdminTokenViaLovable } = await import(
+              "@/lib/portal-admin-remote.server"
+            );
+            if (
+              REMOTE_VALIDATED_ACTIONS.has(action) &&
+              (await verifyAdminTokenViaLovable(token, {
+                requestHost: new URL(request.url).hostname,
+              }))
+            ) {
+              admin = { username: "admin", name: "Administrador" };
+            }
+          }
+          if (!admin) {
+            return json({ error: "Acesso restrito ao administrador." }, request, { status: 401 });
+          }
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const ownerId = await portalAdmin.resolveAdminOwnerId();
           const rpcKey = portalAdmin.getRpcAdminKey();
