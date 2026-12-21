@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Copy, FileText, Loader2, MessageCircle, Pencil, Power, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,8 +22,10 @@ async function post<T>(action: string, payload: Record<string, unknown>): Promis
   return result;
 }
 
-export function ServerClientActions({ client, localClient, onChanged }: {
+export function ServerClientActions({ client, localClient, onChanged, autoRenewalEnabled, autoRenewalPending = false, onToggleAutoRenewal }: {
   client: NormalizedServerClient; localClient?: { id: string; phone: string } | undefined; onChanged: () => void;
+  autoRenewalEnabled?: boolean | null; autoRenewalPending?: boolean;
+  onToggleAutoRenewal?: (enabled: boolean) => void;
 }) {
   const qc = useQueryClient();
   const [mode, setMode] = useState<Mode | null>(null);
@@ -85,6 +87,17 @@ export function ServerClientActions({ client, localClient, onChanged }: {
         <DropdownMenuItem onSelect={() => open("plan")}><RefreshCw />Trocar plano</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => open("notes")}><Pencil />Editar observação</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => open("status")}><Power />{titles.status}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem
+          checked={autoRenewalEnabled === true}
+          disabled={!localClient || autoRenewalEnabled == null || autoRenewalPending || !onToggleAutoRenewal}
+          onCheckedChange={(checked) => onToggleAutoRenewal?.(checked === true)}
+        >
+          <span className="flex flex-col">
+            <span>Renovação automática{localClient ? ` (${autoRenewalEnabled ? "Auto ON" : "Auto OFF"})` : ""}</span>
+            {!localClient && <span className="text-[11px] text-invoice-muted">Vincule/importe o cliente para ativar</span>}
+          </span>
+        </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => open("delete")} className="text-destructive focus:text-destructive"><Trash2 />Mover para a Lixeira</DropdownMenuItem>
       </DropdownMenuContent>

@@ -2490,6 +2490,45 @@ function AdminServerClientsSubView({
   const [typeFilter, setTypeFilter] = useState<"todos" | "iptv" | "p2p">("todos");
   const [showSecrets, setShowSecrets] = useState(false);
   const [pendingClientId, setPendingClientId] = useState<string | null>(null);
+  const [autoRenewalOverrides, setAutoRenewalOverrides] = useState<Record<string, boolean>>({});
+  const globalAutoRenewal = data.settings.auto_renewal_enabled !== false;
+
+  const toggleAutoRenewal = useMutation({
+    mutationFn: ({ c, enabled }: { c: AdminClientRow; enabled: boolean }) =>
+      adminPost("update_client", {
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        iptv_login: c.iptv_login ?? "",
+        iptv_password: c.iptv_password ?? "",
+        plan_id: c.plan_id,
+        server_id: c.server_id,
+        price_cents: c.price_cents,
+        points: c.points ?? 1,
+        due_date: c.due_date,
+        auto_charge: c.auto_charge,
+        auto_renewal_enabled: enabled,
+        notes: c.notes ?? "",
+        status: c.status,
+      }),
+    onSuccess: (_res, { enabled }) => {
+      toast.success(enabled ? "Renovação automática ativada para o cliente" : "Renovação automática desativada para o cliente");
+      onChanged();
+    },
+    onError: (e: Error, { c }) => {
+      setAutoRenewalOverrides((prev) => {
+        const next = { ...prev };
+        delete next[c.id];
+        return next;
+      });
+      toast.error(e.message || "Falha ao atualizar a renovação automática");
+    },
+  });
+
+  const handleToggleAutoRenewal = (c: AdminClientRow, enabled: boolean) => {
+    setAutoRenewalOverrides((prev) => ({ ...prev, [c.id]: enabled }));
+    toggleAutoRenewal.mutate({ c, enabled });
+  };
 
   useEffect(() => {
     setStatusFilter(initialFilter);
@@ -2630,6 +2669,12 @@ function AdminServerClientsSubView({
           </div>
         }
       />
+
+      {!globalAutoRenewal && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl px-3.5 py-2.5 text-[11px] font-semibold">
+          Renovação automática global desligada nas Configurações ADM. Mesmo com o cliente em Auto ON, o pagamento não renova sozinho — só renova quando a chave global e a do cliente estão ativas.
+        </div>
+      )}
 
       {/* KPIs Cards Resumidos */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -2820,6 +2865,10 @@ function AdminServerClientsSubView({
             const isPendingThis = pendingClientId === String(client.id) && importClient.isPending;
             const localClient = localMap.get(client.username.toLowerCase());
             const isLinked = !!localClient;
+            const autoRenewalEnabled = localClient
+              ? (autoRenewalOverrides[localClient.id] ?? localClient.auto_renewal_enabled !== false)
+              : null;
+            const autoRenewalPending = !!localClient && toggleAutoRenewal.isPending && toggleAutoRenewal.variables?.c.id === localClient.id;
             const hasDateDiff = isLinked && localClient.due_date !== client.due_date_str && client.due_date_str !== null;
 
             return (
@@ -2880,6 +2929,11 @@ function AdminServerClientsSubView({
                           </span>
                         );
                       })()}
+                      {localClient && (
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${autoRenewalEnabled ? "bg-sky-50 text-sky-700 border-sky-200" : "bg-slate-100 text-slate-500 border-slate-200"}`}>
+                          {autoRenewalEnabled ? "Auto ON" : "Auto OFF"}
+                        </span>
+                      )}
                     </div>
 
                     {(client.name || client.notes) && (
@@ -2934,6 +2988,29 @@ function AdminServerClientsSubView({
                   )}
                 </div>
 
+                {/* Renovação automática do cliente vinculado */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-slate-800">Renovação automática</p>
+                    <p className="text-[10px] text-slate-500">
+                      {localClient
+                        ? globalAutoRenewal
+                          ? "Ao pagar, renova sozinho se estiver ativa"
+                          : "Chave global desligada: não renova sozinho"
+                        : "Vincule/importe o cliente para ativar"}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={autoRenewalEnabled === true}
+                    disabled={!localClient || autoRenewalPending}
+                    onCheckedChange={(enabled) => {
+                      if (localClient) handleToggleAutoRenewal(localClient, enabled);
+                    }}
+                    aria-label={`Renovação automática de ${client.username}`}
+                    className={PORTAL_SWITCH_CLASS}
+                  />
+                </div>
+
                 {/* Rodapé / Ações de Vínculo e Importação */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
                   <div>
@@ -2954,7 +3031,16 @@ function AdminServerClientsSubView({
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     <CardErrorBoundary>
-                      <ServerClientActions client={client} localClient={localClient} onChanged={onChanged} />
+                      <ServerClientActions
+                        client={client}
+                        localClient={localClient}
+                        onChanged={onChanged}
+                        autoRenewalEnabled={autoRenewalEnabled}
+                        autoRenewalPending={autoRenewalPending}
+                        onToggleAutoRenewal={(enabled) => {
+                          if (localClient) handleToggleAutoRenewal(localClient, enabled);
+                        }}
+                      />
                     </CardErrorBoundary>
                     {hasDateDiff && (
                       <Button
