@@ -83,6 +83,51 @@ describe("portalFetch same-origin fallback", () => {
     expect(calls).toBe(1);
   });
 
+  test("does not retry auto renewal bulk on remote 500 or network error", async () => {
+    installBrowser();
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return jsonResponse({ error: "Erro interno." }, 500);
+    }) as typeof fetch;
+    await expect(
+      portalFetch("/api/public/portal/admin", {
+        method: "POST",
+        body: JSON.stringify({ action: "set_server_auto_renewal_bulk", clients: [], enabled: true }),
+      }),
+    ).rejects.toThrow("Erro interno.");
+    expect(calls).toBe(1);
+
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new Error("network down");
+    }) as typeof fetch;
+    await expect(
+      portalFetch("/api/public/portal/admin", {
+        method: "POST",
+        body: JSON.stringify({ action: "set_server_auto_renewal", username: "rb0001", enabled: false }),
+      }),
+    ).rejects.toThrow("network down");
+    expect(calls).toBe(1);
+  });
+
+  test("retries auto renewal once on unknown action (guaranteed not executed)", async () => {
+    installBrowser();
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls === 1) return jsonResponse({ error: "Ação desconhecida." }, 400);
+      return jsonResponse({ ok: true, updated: 176 }, 200);
+    }) as typeof fetch;
+    const result = await portalFetch("/api/public/portal/admin", {
+      method: "POST",
+      body: JSON.stringify({ action: "set_server_auto_renewal_bulk", clients: [], enabled: true }),
+    });
+    expect(result).toEqual({ ok: true, updated: 176 });
+    expect(calls).toBe(2);
+  });
+
   test("surfaces the same-origin error when the retry also fails", async () => {
     installBrowser();
     let calls = 0;

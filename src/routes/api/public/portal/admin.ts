@@ -85,7 +85,7 @@ export const Route = createFileRoute("/api/public/portal/admin")({
           let admin = portalAdmin.verifyAdminToken(token);
           if (!admin) {
             // O token e assinado pelo backend Lovable, cujo segredo difere do
-            // deploy same-origin. Somente nas acoes de reativacao, confirmamos
+            // deploy same-origin. Somente nas acoes novas listadas, confirmamos
             // o token no backend emissor; as demais acoes seguem exigindo a
             // verificacao local.
             const { REMOTE_VALIDATED_ACTIONS, verifyAdminTokenViaLovable } = await import(

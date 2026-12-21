@@ -115,10 +115,19 @@ export async function silentRefreshSession(): Promise<RefreshResult> {
   }
 }
 
-function isLegacyWhatsAppSend(init?: RequestInit): boolean {
+// Ações que não podem ser repetidas em outro backend quando o resultado é
+// incerto (erro de rede ou HTTP 5xx): o envio pode já ter acontecido.
+// Repetir só é seguro em "Ação desconhecida", que garante não-execução.
+const NON_REPEATABLE_ACTIONS = new Set([
+  "send_client_whatsapp",
+  "set_server_auto_renewal",
+  "set_server_auto_renewal_bulk",
+]);
+
+function isNonRepeatableAction(init?: RequestInit): boolean {
   try {
     const body = JSON.parse(String(init?.body ?? "{}")) as { action?: unknown };
-    return body.action === "send_client_whatsapp";
+    return typeof body.action === "string" && NON_REPEATABLE_ACTIONS.has(body.action);
   } catch {
     return false;
   }
@@ -149,9 +158,9 @@ export async function portalFetch<T = unknown>(path: string, init?: RequestInit)
   try {
     res = await fetch(targetUrl, { ...init, headers });
   } catch (err) {
-    // Envio WhatsApp legado não é repetido em outro backend: resultado
-    // incerto (rede/timeout) pode já ter enviado e duplicaria a mensagem.
-    if (targetUrl !== path && !isLegacyWhatsAppSend(init)) {
+    // Ações não repetíveis não são reenviadas a outro backend: resultado
+    // incerto (rede/timeout) pode já ter executado no backend remoto.
+    if (targetUrl !== path && !isNonRepeatableAction(init)) {
       try {
         res = await fetch(path, { ...init, headers });
       } catch {
@@ -171,7 +180,7 @@ export async function portalFetch<T = unknown>(path: string, init?: RequestInit)
     const unknownAction = isUnknownActionError(body);
     if (
       targetUrl !== path &&
-      (unknownAction || (res.status >= 500 && !isLegacyWhatsAppSend(init)))
+      (unknownAction || (res.status >= 500 && !isNonRepeatableAction(init)))
     ) {
       try {
         const localRes = await fetch(path, { ...init, headers });

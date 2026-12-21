@@ -90,10 +90,12 @@ describe("verifyAdminTokenViaLovable", () => {
     expect(calls).toHaveLength(1);
   });
 
-  test("somente as acoes de reativacao usam validacao remota", () => {
+  test("somente as acoes novas listadas usam validacao remota", () => {
     expect([...REMOTE_VALIDATED_ACTIONS].sort()).toEqual([
       "send_reactivation_client",
       "send_reactivation_test",
+      "set_server_auto_renewal",
+      "set_server_auto_renewal_bulk",
     ]);
   });
 });
