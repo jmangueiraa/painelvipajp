@@ -162,7 +162,7 @@ export async function finalizePaidRenewal(
   if (renewal.days > 0 && renewal.client_id && autoRenewalAllowed) {
     let rpcDone = false;
 
-    // Busca dados prévios do cliente para garantir nome, telefone e data fixa
+    // Busca dados prévios do cliente para garantir nome, telefone e vencimento atual
     const { data: clientRow } = await supabaseAdmin
       .from("clients")
       .select("id, name, phone, due_date, status")
@@ -177,7 +177,8 @@ export async function finalizePaidRenewal(
     const days = Number(renewal.days || 30);
     const { calculateRenewalDueDate } = await import("./format");
     const { computeStatus } = await import("./status");
-    const expectedFixedDue = calculateRenewalDueDate(current, days);
+    const renewalDateSP = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(paidAtIso));
+    const expectedDue = calculateRenewalDueDate(current, days, renewalDateSP);
 
     // Tentativa A: RPC SECURITY DEFINER (imune a RLS)
     try {
@@ -197,14 +198,14 @@ export async function finalizePaidRenewal(
         resolvedPhone = (rpcData as any).phone || resolvedPhone;
         resolvedNewDue = (rpcData as any).new_due_date || null;
 
-        // Se o RPC retornou uma data que difere da data fixa calculada (ex: RPC antigo no banco),
-        // corrige explicitamente para manter a data fixa solicitada
-        if (expectedFixedDue && resolvedNewDue !== expectedFixedDue) {
+        // Se o RPC retornou uma data que difere da regra de dias corridos
+        // (ex: RPC antigo de data fixa no banco), corrige explicitamente.
+        if (expectedDue && resolvedNewDue !== expectedDue) {
           await supabaseAdmin
             .from("clients")
-            .update({ due_date: expectedFixedDue, status: "ativo" })
+            .update({ due_date: expectedDue, status: "ativo" })
             .eq("id", renewal.client_id);
-          resolvedNewDue = expectedFixedDue;
+          resolvedNewDue = expectedDue;
         }
 
         console.log(`[finalizePaidRenewal] RPC portal_finalize_client_renewal successful: client ${renewal.client_id} -> ${resolvedNewDue}`);
@@ -218,7 +219,7 @@ export async function finalizePaidRenewal(
     // Tentativa B: Fallback via consulta e atualização direta
     if (!rpcDone) {
       try {
-        const newDueDate = expectedFixedDue;
+        const newDueDate = expectedDue;
         const newStatus = computeStatus(newDueDate, "ativo");
         resolvedNewDue = newDueDate;
 
@@ -233,7 +234,7 @@ export async function finalizePaidRenewal(
         if (clientUpdateErr) {
           console.error("[finalizePaidRenewal] update client failed:", clientUpdateErr);
         } else {
-          console.log(`[finalizePaidRenewal] Client ${renewal.client_id} successfully updated: ${current} -> ${newDueDate} (data fixa garantida)`);
+          console.log(`[finalizePaidRenewal] Client ${renewal.client_id} successfully updated: ${current} -> ${newDueDate} (dias corridos a partir da renovação)`);
         }
 
         // Histórico de pagamentos (apenas no fallback B, pois o RPC A já insere)

@@ -72,86 +72,22 @@ export const addMonthsISO = (iso: string, months: number, targetFixedDay?: numbe
 };
 
 /**
- * Calcula a data de renovação mantendo a DATA FIXA DE VENCIMENTO.
+ * Calcula a data de renovação em DIAS CORRIDOS, sem data fixa.
  * Regras:
- * - Se o plano vence dia 20/09/2026 e o cliente pagar dia 18/09/2026 (antecipado):
- *   O próximo vencimento será 20/10/2026.
- * - Se o plano vence dia 20/09/2026 e o cliente pagar dia 20/09/2026 (no dia):
- *   O próximo vencimento será 20/10/2026.
- * - Se o plano vence dia 20/09/2026 e o cliente pagar dia 21/09/2026 (atrasado):
- *   O próximo vencimento será 20/10/2026.
+ * - Cliente vencido dia 20 e renovou dia 22 (plano 30 dias): vence 22 + 30 dias.
+ * - Cliente ativo que renova antes do vencimento não perde dias:
+ *   base = max(vencimento atual, data da renovação), depois soma os dias do plano.
+ * - Plano de 90 dias soma 90 dias corridos (não 3 meses de calendário).
  */
 export const calculateRenewalDueDate = (
   currentDueDate: string | null | undefined,
   days: number,
-  overrideFixedDay?: number
+  renewalDateISO?: string
 ): string => {
-  const today = todayISO();
+  const renewal = (renewalDateISO || "").split(/[\sT]/)[0] || todayISO();
   const cleanCurrent = (currentDueDate || "").split(/[\sT]/)[0];
-
-  // Caso 1: Cliente novo sem vencimento anterior cadastrado
-  if (!cleanCurrent) {
-    if (
-      days === 30 ||
-      days === 60 ||
-      days === 90 ||
-      days === 180 ||
-      days === 365 ||
-      (days >= 28 && days <= 31)
-    ) {
-      const months = days === 365 ? 12 : Math.max(1, Math.round(days / 30));
-      return addMonthsWithFixedDay(today, months, overrideFixedDay);
-    }
-    return addDaysISO(today, days);
-  }
-
-  // Descobre o dia fixo original (ex: dia 20 de '2026-09-20')
-  const originalDay = parseInt(cleanCurrent.split("-")[2], 10) || 1;
-  const fixedDay = overrideFixedDay || originalDay;
-
-  const isMonthBased =
-    days === 30 ||
-    days === 60 ||
-    days === 90 ||
-    days === 180 ||
-    days === 365 ||
-    (days >= 28 && days <= 31);
-  const months = days === 365 ? 12 : isMonthBased ? Math.max(1, Math.round(days / 30)) : 0;
-
-  if (isMonthBased) {
-    if (cleanCurrent >= today) {
-      // Cliente em dia ou antecipado (ex: vence 20/09 e pagou 18/09 ou 20/09):
-      // Acrescenta os meses mantendo estritamente o dia fixo -> 20/10/2026
-      return addMonthsWithFixedDay(cleanCurrent, months, fixedDay);
-    } else {
-      // Cliente em atraso (ex: vencia 20/09 e pagou 21/09):
-      // Calcula o ciclo a partir do vencimento original:
-      let candidate = addMonthsWithFixedDay(cleanCurrent, months, fixedDay);
-
-      // Se o candidato já é uma data futura (> today), mantém exatamente essa data!
-      // Ex: 20/09 + 1 mês = 20/10/2026 (> 21/09/2026). Retorna 20/10/2026.
-      if (candidate > today) {
-        return candidate;
-      }
-
-      // Se o atraso foi de mais de 1 ciclo (candidate <= today),
-      // avança mês a mês mantendo o dia fixo até ultrapassar hoje:
-      while (candidate <= today) {
-        candidate = addMonthsWithFixedDay(candidate, 1, fixedDay);
-      }
-
-      // Para planos de múltiplos meses (ex: trimestral), adiciona os meses restantes:
-      if (months > 1) {
-        candidate = addMonthsWithFixedDay(candidate, months - 1, fixedDay);
-      }
-
-      return candidate;
-    }
-  } else {
-    // Plano em dias corridos avulsos (ex: teste de 7 dias)
-    const base = cleanCurrent >= today ? cleanCurrent : today;
-    return addDaysISO(base, days);
-  }
+  const base = cleanCurrent && cleanCurrent > renewal ? cleanCurrent : renewal;
+  return addDaysISO(base, days);
 };
 
 export const formatPhone = (raw?: string | null): string => {
