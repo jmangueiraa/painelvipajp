@@ -2519,6 +2519,21 @@ function AdminServerClientsSubView({
     },
   });
 
+  const bulkAutoRenewal = useMutation({
+    mutationFn: ({ clients, enabled }: { clients: { username: string; service_type: string }[]; enabled: boolean }) =>
+      adminPost("set_server_auto_renewal_bulk", { clients, enabled }),
+    onSuccess: (res: any, { clients, enabled }) => {
+      const n = Number(res?.updated ?? clients.length);
+      toast.success(enabled ? `Auto ON ativado para ${n} cliente(s)` : `Auto OFF desativado para ${n} cliente(s)`);
+      onChanged();
+    },
+    onError: (e: Error) => {
+      setAutoRenewalOverrides({});
+      toast.error(e.message || "Falha ao atualizar o Auto em lote");
+      onChanged();
+    },
+  });
+
   const handleToggleAutoRenewal = (client: NormalizedServerClient, enabled: boolean) => {
     const key = `${String(client.type).toLowerCase()}:${client.username.trim().toLowerCase()}`;
     setAutoRenewalOverrides((prev) => ({ ...prev, [key]: enabled }));
@@ -2631,6 +2646,21 @@ function AdminServerClientsSubView({
       return true;
     });
   }, [allClients, search, statusFilter, typeFilter, data.today]);
+
+  const handleBulkAutoRenewal = (enabled: boolean) => {
+    const clients = filteredClients.map((c) => ({ username: c.username, service_type: String(c.type) }));
+    if (clients.length === 0 || bulkAutoRenewal.isPending) return;
+    const efeito = enabled
+      ? "Ao pagar, esses clientes renovam sozinho (se a chave global também estiver ativa)."
+      : "Ao pagar, a fatura é marcada como paga, mas o vencimento NÃO renova sozinho.";
+    if (!window.confirm(`${enabled ? "Ativar" : "Desativar"} a Renovação automática (Auto ${enabled ? "ON" : "OFF"}) de ${clients.length} cliente(s) exibido(s) no filtro atual?\n\n${efeito}\n\nIsso altera o Auto de cada cliente; a chave global continua separada.`)) return;
+    setAutoRenewalOverrides((prev) => {
+      const next = { ...prev };
+      for (const c of clients) next[`${c.service_type.toLowerCase()}:${c.username.trim().toLowerCase()}`] = enabled;
+      return next;
+    });
+    bulkAutoRenewal.mutate({ clients, enabled });
+  };
 
   return (
     <div className="space-y-4">
@@ -2822,6 +2852,21 @@ function AdminServerClientsSubView({
             Redefinir filtros
           </button>
         )}
+      </div>
+
+      {/* Auto ON/OFF em lote (clientes exibidos no filtro) */}
+      <div className="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm space-y-2">
+        <p className="text-[11px] font-semibold text-slate-600">
+          Renovação automática de cada cliente exibido ({filteredClients.length}). A chave global continua separada, nas Configurações ADM.
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" size="sm" disabled={filteredClients.length === 0 || bulkAutoRenewal.isPending} onClick={() => handleBulkAutoRenewal(true)} className="h-9 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
+            {bulkAutoRenewal.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Ativar Auto de todos"}
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={filteredClients.length === 0 || bulkAutoRenewal.isPending} onClick={() => handleBulkAutoRenewal(false)} className="h-9 rounded-xl font-bold border-rose-200 text-rose-700 hover:bg-rose-50">
+            {bulkAutoRenewal.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Desativar Auto de todos"}
+          </Button>
+        </div>
       </div>
 
       {/* Lista de Clientes */}

@@ -312,6 +312,32 @@ export const Route = createFileRoute("/api/public/portal/admin")({
             return json({ ok: true }, request);
           }
 
+          if (action === "set_server_auto_renewal_bulk") {
+            const { normalizeServerAutoRenewalEntries } = await import("@/lib/auto-renewal");
+            const entries = normalizeServerAutoRenewalEntries(body.clients);
+            const enabled = body.enabled !== false;
+            if (entries.length === 0) return json({ error: "Nenhum cliente no lote." }, request, { status: 400 });
+            const now = new Date().toISOString();
+            const { error } = await ((supabaseAdmin as any).from("auto_renewal_overrides")).upsert(
+              entries.map((e) => ({ owner_id: ownerId, server_login: e.username, service_type: e.service_type, auto_renewal_enabled: enabled, updated_at: now })),
+              { onConflict: "owner_id,service_type,server_login" },
+            );
+            // Sincronia com cadastros de cobrança existentes (mesmo login).
+            const logins = new Set(entries.map((e) => e.username));
+            const { data: localRows } = await supabaseAdmin.from("clients").select("id,iptv_login").eq("user_id", ownerId);
+            const localIds = (localRows ?? []).filter((c: any) => logins.has(String(c.iptv_login ?? "").trim().toLowerCase())).map((c: any) => c.id);
+            let localUpdated = 0;
+            if (localIds.length > 0) {
+              const upd = await (supabaseAdmin.from("clients") as any).update({ auto_renewal_enabled: enabled }).in("id", localIds);
+              if (!upd.error) localUpdated = localIds.length;
+            }
+            if (error) {
+              if (localUpdated > 0) return json({ ok: true, updated: localUpdated, auto_renewal_pending_migration: true }, request);
+              return json({ error: "Execute a migration 20261221_auto_renewal_rboys.sql no SQL Editor do Supabase para ativar/desativar o Auto em lote." }, request, { status: 400 });
+            }
+            return json({ ok: true, updated: entries.length, local_updated: localUpdated, enabled }, request);
+          }
+
           if (action === "save_settings") {
             const patchInput = (body.patch ?? {}) as Record<string, any>;
             const patch: Record<string, any> = {};
