@@ -284,7 +284,17 @@ export async function getAdminFullSnapshot() {
       .limit(2000);
   };
 
-  const [clientsRes, paymentsRes, storeProdsRes, settingsRow, catalog] = await Promise.all([
+  const fetchAutoRenewalOverrides = async () => {
+    try {
+      const res = await ((supabaseAdmin as any).from("auto_renewal_overrides"))
+        .select("server_login,service_type,auto_renewal_enabled")
+        .eq("owner_id", ownerId)
+        .limit(5000);
+      return res.error ? [] : (res.data ?? []);
+    } catch { return []; }
+  };
+
+  const [clientsRes, paymentsRes, storeProdsRes, settingsRow, catalog, autoRenewalOverrides] = await Promise.all([
     fetchClients(),
     supabaseAdmin
       .from("payments")
@@ -297,6 +307,7 @@ export async function getAdminFullSnapshot() {
       .order("sort_order", { ascending: true }),
     getAdminSettingsRow(ownerId),
     fetchCatalogWithRpcFallback(ownerId),
+    fetchAutoRenewalOverrides(),
   ]);
 
   const rawClients = (clientsRes.data ?? []) as any[];
@@ -548,6 +559,7 @@ export async function getAdminFullSnapshot() {
       recentEntries,
     },
     settings: safeSettings,
+    auto_renewal_overrides: autoRenewalOverrides,
   };
 }
 

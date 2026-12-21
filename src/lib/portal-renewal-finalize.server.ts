@@ -108,7 +108,7 @@ export async function finalizePaidRenewal(
       const { shouldAutoRenew } = await import("./auto-renewal");
       const [{ data: clientFlag }, { data: settingsFlag }] = await Promise.all([
         (supabaseAdmin.from("clients") as any)
-          .select("auto_renewal_enabled, points")
+          .select("auto_renewal_enabled, points, iptv_login")
           .eq("id", renewal.client_id)
           .maybeSingle(),
         (supabaseAdmin.from("settings") as any)
@@ -116,9 +116,22 @@ export async function finalizePaidRenewal(
           .eq("user_id", renewal.user_id)
           .maybeSingle(),
       ]);
+      let serverEnabled: boolean | null = null;
+      const serverLogin = String(clientFlag?.iptv_login ?? "").trim().toLowerCase();
+      if (serverLogin) {
+        try {
+          const { data: overrides } = await ((supabaseAdmin as any).from("auto_renewal_overrides"))
+            .select("auto_renewal_enabled")
+            .eq("owner_id", renewal.user_id)
+            .eq("server_login", serverLogin);
+          if (Array.isArray(overrides) && overrides.some((o: any) => o.auto_renewal_enabled === false)) serverEnabled = false;
+          else if (Array.isArray(overrides) && overrides.length) serverEnabled = true;
+        } catch { /* tabela ainda não migrada: degrada */ }
+      }
       autoRenewalAllowed = shouldAutoRenew({
         globalEnabled: settingsFlag?.auto_renewal_enabled,
         clientEnabled: clientFlag?.auto_renewal_enabled,
+        serverEnabled,
         points: clientFlag?.points,
       });
     } catch {

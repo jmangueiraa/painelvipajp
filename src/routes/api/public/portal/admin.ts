@@ -288,6 +288,30 @@ export const Route = createFileRoute("/api/public/portal/admin")({
             return json({ error: error.message }, request, { status: 400 });
           }
 
+          if (action === "set_server_auto_renewal") {
+            const login = String(body.username ?? body.server_login ?? "").trim().toLowerCase();
+            const serviceType = String(body.service_type ?? "iptv").trim().toLowerCase() === "p2p" ? "p2p" : "iptv";
+            const enabled = body.enabled !== false;
+            if (!login) return json({ error: "Login do servidor ausente." }, request, { status: 400 });
+            const { error } = await ((supabaseAdmin as any).from("auto_renewal_overrides")).upsert(
+              { owner_id: ownerId, server_login: login, service_type: serviceType, auto_renewal_enabled: enabled, updated_at: new Date().toISOString() },
+              { onConflict: "owner_id,service_type,server_login" },
+            );
+            // Mantém cadastro de cobrança (se existir) em sincronia.
+            const { data: localRows } = await supabaseAdmin.from("clients").select("id,iptv_login").eq("user_id", ownerId);
+            const local = (localRows ?? []).find((c: any) => String(c.iptv_login ?? "").trim().toLowerCase() === login);
+            let localUpdated = false;
+            if (local) {
+              const upd = await (supabaseAdmin.from("clients") as any).update({ auto_renewal_enabled: enabled }).eq("id", local.id);
+              localUpdated = !upd.error;
+            }
+            if (error) {
+              if (localUpdated) return json({ ok: true, auto_renewal_pending_migration: true }, request);
+              return json({ error: "Execute a migration 20261221_auto_renewal_rboys.sql no SQL Editor do Supabase para salvar o Auto ON/OFF de cliente só do RBOYS." }, request, { status: 400 });
+            }
+            return json({ ok: true }, request);
+          }
+
           if (action === "save_settings") {
             const patchInput = (body.patch ?? {}) as Record<string, any>;
             const patch: Record<string, any> = {};

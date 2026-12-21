@@ -90,12 +90,11 @@ export function ServerClientActions({ client, localClient, onChanged, autoRenewa
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem
           checked={autoRenewalEnabled === true}
-          disabled={!localClient || autoRenewalEnabled == null || autoRenewalPending || !onToggleAutoRenewal}
+          disabled={autoRenewalPending || !onToggleAutoRenewal}
           onCheckedChange={(checked) => onToggleAutoRenewal?.(checked === true)}
         >
           <span className="flex flex-col">
-            <span>Renovação automática{localClient ? ` (${autoRenewalEnabled ? "Auto ON" : "Auto OFF"})` : ""}</span>
-            {!localClient && <span className="text-[11px] text-invoice-muted">Vincule/importe o cliente para ativar</span>}
+            <span>Renovação automática ({autoRenewalEnabled ? "Auto ON" : "Auto OFF"})</span>
           </span>
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />

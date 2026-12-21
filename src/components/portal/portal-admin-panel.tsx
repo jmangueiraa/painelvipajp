@@ -207,6 +207,7 @@ type AdminSnapshot = {
     iptv_configured: number;
   };
   clients: AdminClientRow[];
+  auto_renewal_overrides?: { server_login: string; service_type: string; auto_renewal_enabled: boolean }[];
   plans: AdminPlanRow[];
   servers: AdminServerRow[];
   store_products: AdminStoreProduct[];
@@ -817,7 +818,7 @@ export function PortalAdminPanel({
 
           <div className="bg-white rounded-2xl shadow-sm border border-slate-100 divide-y divide-slate-100 overflow-hidden">
             {[
-              { label: "Gerenciar Clientes (Banco Local)", view: "local_clients" as AdminSubView, icon: Users },
+              { label: "Cobrança / Cadastro de pagamento", view: "local_clients" as AdminSubView, icon: Users },
               { label: "Reativação de Ex-clientes (WhatsApp)", view: "reativacao" as AdminSubView, icon: MessageCircleHeart },
               { label: "Loja (Produtos & Lucros)", view: "loja" as AdminSubView, icon: ShoppingBag },
               { label: "API e Integrações (MP, Telegram, Evolution API)", view: "apis" as AdminSubView, icon: Plug },
@@ -1084,7 +1085,7 @@ function AdminClientsTab({
               </button>
             )}
             <div>
-              <h2 className="text-base font-black text-slate-900">Gerenciar Clientes (Banco Local)</h2>
+              <h2 className="text-base font-black text-slate-900">Cobrança / Cadastro de pagamento</h2>
               <p className="text-[11px] text-slate-500">
                 {filtered.length} encontrado(s) de {data.kpis.total}
               </p>
@@ -2493,41 +2494,35 @@ function AdminServerClientsSubView({
   const [autoRenewalOverrides, setAutoRenewalOverrides] = useState<Record<string, boolean>>({});
   const globalAutoRenewal = data.settings.auto_renewal_enabled !== false;
 
+  const serverOverrideMap = useMemo(() => {
+    const map = new Map<string, boolean>();
+    for (const o of data.auto_renewal_overrides ?? []) {
+      map.set(`${String(o.service_type).toLowerCase()}:${String(o.server_login).trim().toLowerCase()}`, o.auto_renewal_enabled !== false);
+    }
+    return map;
+  }, [data.auto_renewal_overrides]);
+
   const toggleAutoRenewal = useMutation({
-    mutationFn: ({ c, enabled }: { c: AdminClientRow; enabled: boolean }) =>
-      adminPost("update_client", {
-        id: c.id,
-        name: c.name,
-        phone: c.phone,
-        iptv_login: c.iptv_login ?? "",
-        iptv_password: c.iptv_password ?? "",
-        plan_id: c.plan_id,
-        server_id: c.server_id,
-        price_cents: c.price_cents,
-        points: c.points ?? 1,
-        due_date: c.due_date,
-        auto_charge: c.auto_charge,
-        auto_renewal_enabled: enabled,
-        notes: c.notes ?? "",
-        status: c.status,
-      }),
+    mutationFn: ({ username, serviceType, enabled }: { username: string; serviceType: string; enabled: boolean }) =>
+      adminPost("set_server_auto_renewal", { username, service_type: serviceType, enabled }),
     onSuccess: (_res, { enabled }) => {
       toast.success(enabled ? "Renovação automática ativada para o cliente" : "Renovação automática desativada para o cliente");
       onChanged();
     },
-    onError: (e: Error, { c }) => {
+    onError: (e: Error, { username, serviceType }) => {
       setAutoRenewalOverrides((prev) => {
         const next = { ...prev };
-        delete next[c.id];
+        delete next[`${serviceType.toLowerCase()}:${username.trim().toLowerCase()}`];
         return next;
       });
       toast.error(e.message || "Falha ao atualizar a renovação automática");
     },
   });
 
-  const handleToggleAutoRenewal = (c: AdminClientRow, enabled: boolean) => {
-    setAutoRenewalOverrides((prev) => ({ ...prev, [c.id]: enabled }));
-    toggleAutoRenewal.mutate({ c, enabled });
+  const handleToggleAutoRenewal = (client: NormalizedServerClient, enabled: boolean) => {
+    const key = `${String(client.type).toLowerCase()}:${client.username.trim().toLowerCase()}`;
+    setAutoRenewalOverrides((prev) => ({ ...prev, [key]: enabled }));
+    toggleAutoRenewal.mutate({ username: client.username, serviceType: String(client.type), enabled });
   };
 
   useEffect(() => {
@@ -2865,10 +2860,11 @@ function AdminServerClientsSubView({
             const isPendingThis = pendingClientId === String(client.id) && importClient.isPending;
             const localClient = localMap.get(client.username.toLowerCase());
             const isLinked = !!localClient;
-            const autoRenewalEnabled = localClient
-              ? (autoRenewalOverrides[localClient.id] ?? localClient.auto_renewal_enabled !== false)
-              : null;
-            const autoRenewalPending = !!localClient && toggleAutoRenewal.isPending && toggleAutoRenewal.variables?.c.id === localClient.id;
+            const autoKey = `${String(client.type).toLowerCase()}:${client.username.trim().toLowerCase()}`;
+            const autoRenewalEnabled = autoRenewalOverrides[autoKey]
+              ?? serverOverrideMap.get(autoKey)
+              ?? (localClient ? localClient.auto_renewal_enabled !== false : true);
+            const autoRenewalPending = toggleAutoRenewal.isPending && toggleAutoRenewal.variables?.username === client.username;
             const hasDateDiff = isLinked && localClient.due_date !== client.due_date_str && client.due_date_str !== null;
 
             return (
@@ -2929,11 +2925,9 @@ function AdminServerClientsSubView({
                           </span>
                         );
                       })()}
-                      {localClient && (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${autoRenewalEnabled ? "bg-sky-50 text-sky-700 border-sky-200" : "bg-slate-100 text-slate-500 border-slate-200"}`}>
-                          {autoRenewalEnabled ? "Auto ON" : "Auto OFF"}
-                        </span>
-                      )}
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${autoRenewalEnabled ? "bg-sky-50 text-sky-700 border-sky-200" : "bg-slate-100 text-slate-500 border-slate-200"}`}>
+                        {autoRenewalEnabled ? "Auto ON" : "Auto OFF"}
+                      </span>
                     </div>
 
                     {(client.name || client.notes) && (
@@ -2993,19 +2987,15 @@ function AdminServerClientsSubView({
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold text-slate-800">Renovação automática</p>
                     <p className="text-[10px] text-slate-500">
-                      {localClient
-                        ? globalAutoRenewal
-                          ? "Ao pagar, renova sozinho se estiver ativa"
-                          : "Chave global desligada: não renova sozinho"
-                        : "Vincule/importe o cliente para ativar"}
+                      {globalAutoRenewal
+                        ? "Ao pagar, renova sozinho se estiver ativa"
+                        : "Chave global desligada: não renova sozinho"}
                     </p>
                   </div>
                   <Switch
                     checked={autoRenewalEnabled === true}
-                    disabled={!localClient || autoRenewalPending}
-                    onCheckedChange={(enabled) => {
-                      if (localClient) handleToggleAutoRenewal(localClient, enabled);
-                    }}
+                    disabled={autoRenewalPending}
+                    onCheckedChange={(enabled) => handleToggleAutoRenewal(client, enabled)}
                     aria-label={`Renovação automática de ${client.username}`}
                     className={PORTAL_SWITCH_CLASS}
                   />
@@ -3017,14 +3007,14 @@ function AdminServerClientsSubView({
                     {isLinked ? (
                       <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-600">
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Vinculado no AJPVIP</span>
+                        <span>Cadastro de cobrança vinculado</span>
                         {localClient?.name && localClient.name !== client.username && (
                           <span className="text-slate-400 font-normal">({localClient.name})</span>
                         )}
                       </div>
                     ) : (
                       <span className="text-[11px] text-slate-400 font-medium">
-                        Não cadastrado no banco local
+                        Cliente RBOYS
                       </span>
                     )}
                   </div>
@@ -3037,9 +3027,7 @@ function AdminServerClientsSubView({
                         onChanged={onChanged}
                         autoRenewalEnabled={autoRenewalEnabled}
                         autoRenewalPending={autoRenewalPending}
-                        onToggleAutoRenewal={(enabled) => {
-                          if (localClient) handleToggleAutoRenewal(localClient, enabled);
-                        }}
+                        onToggleAutoRenewal={(enabled) => handleToggleAutoRenewal(client, enabled)}
                       />
                     </CardErrorBoundary>
                     {hasDateDiff && (
@@ -3059,32 +3047,6 @@ function AdminServerClientsSubView({
                       </Button>
                     )}
 
-                    {!isLinked ? (
-                      <Button
-                        size="sm"
-                        disabled={isPendingThis}
-                        onClick={() => importClient.mutate(client)}
-                        className="h-8 bg-[#FF5500] hover:bg-[#E04B00] text-white rounded-xl text-[11px] font-bold shadow-sm shadow-[#FF5500]/20 cursor-pointer"
-                      >
-                        {isPendingThis ? (
-                          <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                        ) : (
-                          <UserPlus className="h-3 w-3 mr-1" />
-                        )}
-                        Vincular / Importar
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={isPendingThis}
-                        onClick={() => importClient.mutate(client)}
-                        className="h-8 text-[11px] font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
-                      >
-                        {isPendingThis ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : null}
-                        Re-sincronizar
-                      </Button>
-                    )}
                   </div>
                 </div>
               </div>
