@@ -45,6 +45,7 @@ const ALLOWED_SETTINGS_KEYS = [
   "pix_name",
   "pix_bank",
   "referral_enabled",
+  "auto_renewal_enabled",
 ] as const;
 
 export const Route = createFileRoute("/api/public/portal/admin")({
@@ -165,6 +166,7 @@ export const Route = createFileRoute("/api/public/portal/admin")({
               due_date: dueDate,
               status,
               auto_charge: body.auto_charge !== false,
+              auto_renewal_enabled: body.auto_renewal_enabled !== false,
               notes: body.notes ? String(body.notes).trim() : null,
             };
             if (referredBy !== undefined) payload.referred_by = referredBy;
@@ -174,7 +176,12 @@ export const Route = createFileRoute("/api/public/portal/admin")({
             if (action === "update_client") {
               const id = String(body.id ?? "").trim();
               if (!id) return json({ error: "ID do cliente ausente." }, request, { status: 400 });
-              const { error } = await (supabaseAdmin.from("clients") as any).update(payload).eq("id", id);
+              let { error } = await (supabaseAdmin.from("clients") as any).update(payload).eq("id", id);
+              if (error && /auto_renewal_enabled/.test(error.message || "")) {
+                const { auto_renewal_enabled: _drop, ...rest } = payload;
+                ({ error } = await (supabaseAdmin.from("clients") as any).update(rest).eq("id", id));
+                if (!error) return json({ ok: true, auto_renewal_pending_migration: true }, request);
+              }
               if (!error) return json({ ok: true }, request);
 
               if (isRlsOrPermissionError(error)) {
@@ -190,7 +197,12 @@ export const Route = createFileRoute("/api/public/portal/admin")({
               return json({ error: error.message }, request, { status: 400 });
             }
 
-            const { error } = await (supabaseAdmin.from("clients") as any).insert(payload);
+            let { error } = await (supabaseAdmin.from("clients") as any).insert(payload);
+            if (error && /auto_renewal_enabled/.test(error.message || "")) {
+              const { auto_renewal_enabled: _drop, ...rest } = payload;
+              ({ error } = await (supabaseAdmin.from("clients") as any).insert(rest));
+              if (!error) return json({ ok: true, auto_renewal_pending_migration: true }, request);
+            }
             if (!error) return json({ ok: true }, request);
 
             if (isRlsOrPermissionError(error)) {
@@ -283,7 +295,7 @@ export const Route = createFileRoute("/api/public/portal/admin")({
 
             for (const key of ALLOWED_SETTINGS_KEYS) {
               if (key in patchInput) {
-                if (key === "referral_enabled") {
+                if (key === "referral_enabled" || key === "auto_renewal_enabled") {
                   patch[key] = Boolean(patchInput[key]);
                 } else {
                   const val = patchInput[key];
@@ -299,7 +311,14 @@ export const Route = createFileRoute("/api/public/portal/admin")({
               return json({ error: "Nenhuma alteração enviada." }, request, { status: 400 });
             }
 
-            const { error } = await (supabaseAdmin.from("settings") as any).update(patch).eq("user_id", ownerId);
+            let { error } = await (supabaseAdmin.from("settings") as any).update(patch).eq("user_id", ownerId);
+            if (error && /auto_renewal_enabled/.test(error.message || "")) {
+              const { auto_renewal_enabled: _drop, ...rest } = patch;
+              if (Object.keys(rest).length === 0) {
+                return json({ error: "Execute a migration 20261221_auto_renewal.sql no SQL Editor do Supabase para ativar a chave global." }, request, { status: 400 });
+              }
+              ({ error } = await (supabaseAdmin.from("settings") as any).update(rest).eq("user_id", ownerId));
+            }
             if (error) return json({ error: error.message }, request, { status: 400 });
             return json({ ok: true }, request);
           }

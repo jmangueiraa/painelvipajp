@@ -389,6 +389,7 @@ export type Database = {
           address: string | null
           allowed_plan_ids: string[]
           auto_charge: boolean
+          auto_renewal_enabled: boolean
           bonus_days: number
           created_at: string
           doc: string | null
@@ -421,6 +422,7 @@ export type Database = {
           address?: string | null
           allowed_plan_ids?: string[]
           auto_charge?: boolean
+          auto_renewal_enabled?: boolean
           bonus_days?: number
           created_at?: string
           doc?: string | null
@@ -453,6 +455,7 @@ export type Database = {
           address?: string | null
           allowed_plan_ids?: string[]
           auto_charge?: boolean
+          auto_renewal_enabled?: boolean
           bonus_days?: number
           created_at?: string
           doc?: string | null
@@ -994,6 +997,7 @@ export type Database = {
           pix_message: string | null
           pix_name: string | null
           pix_receiver: string | null
+          auto_renewal_enabled: boolean
           referral_enabled: boolean
           referral_reward_days: number
           store_description: string | null
@@ -1032,6 +1036,7 @@ export type Database = {
           pix_message?: string | null
           pix_name?: string | null
           pix_receiver?: string | null
+          auto_renewal_enabled?: boolean
           referral_enabled?: boolean
           referral_reward_days?: number
           store_description?: string | null
@@ -1070,6 +1075,7 @@ export type Database = {
           pix_message?: string | null
           pix_name?: string | null
           pix_receiver?: string | null
+          auto_renewal_enabled?: boolean
           referral_enabled?: boolean
           referral_reward_days?: number
           store_description?: string | null
@@ -1283,6 +1289,7 @@ export type Database = {
           address: string | null
           allowed_plan_ids: string[]
           auto_charge: boolean
+          auto_renewal_enabled: boolean
           bonus_days: number
           created_at: string
           doc: string | null
@@ -1324,6 +1331,7 @@ export type Database = {
           address: string | null
           allowed_plan_ids: string[]
           auto_charge: boolean
+          auto_renewal_enabled: boolean
           bonus_days: number
           created_at: string
           doc: string | null

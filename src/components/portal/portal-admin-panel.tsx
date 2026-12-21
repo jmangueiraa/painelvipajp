@@ -109,6 +109,7 @@ type AdminClientRow = {
   due_today: boolean;
   due_this_month: boolean;
   auto_charge: boolean;
+  auto_renewal_enabled?: boolean;
   notes: string | null;
   points: number | null;
   pwa_installed_at: string | null;
@@ -262,6 +263,7 @@ type AdminSnapshot = {
     pix_name: string;
     pix_bank: string;
     referral_enabled: boolean;
+    auto_renewal_enabled?: boolean;
     subscription_expires_at: string | null;
     subscription_monthly_cents: number;
   };
@@ -881,6 +883,7 @@ export function PortalAdminPanel({
         servers={data.servers}
         defaultDue={data.today || todayISO()}
         onSaved={invalidateAdmin}
+        globalAutoRenewalEnabled={data.settings.auto_renewal_enabled !== false}
         onCreatedServerAccess={(res) => setCreatedServerAccess(res)}
       />
 
@@ -990,6 +993,40 @@ function AdminClientsTab({
   onBack?: () => void;
 }) {
   const [limit, setLimit] = useState(30);
+  const [autoRenewalOverrides, setAutoRenewalOverrides] = useState<Record<string, boolean>>({});
+  const globalAutoRenewal = data.settings.auto_renewal_enabled !== false;
+
+  const toggleAutoRenewal = useMutation({
+    mutationFn: ({ c, enabled }: { c: AdminClientRow; enabled: boolean }) =>
+      adminPost("update_client", {
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        iptv_login: c.iptv_login ?? "",
+        iptv_password: c.iptv_password ?? "",
+        plan_id: c.plan_id,
+        server_id: c.server_id,
+        price_cents: c.price_cents,
+        points: c.points ?? 1,
+        due_date: c.due_date,
+        auto_charge: c.auto_charge,
+        auto_renewal_enabled: enabled,
+        notes: c.notes ?? "",
+        status: c.status,
+      }),
+    onSuccess: (_res, { enabled }) => {
+      toast.success(enabled ? "Renovação automática ativada para o cliente" : "Renovação automática desativada para o cliente");
+      onChanged();
+    },
+    onError: (e: Error, { c }) => {
+      setAutoRenewalOverrides((prev) => {
+        const next = { ...prev };
+        delete next[c.id];
+        return next;
+      });
+      toast.error(e.message);
+    },
+  });
 
   const toggleStatus = useMutation({
     mutationFn: ({ c, suspend }: { c: AdminClientRow; suspend: boolean }) =>
@@ -1100,6 +1137,12 @@ function AdminClientsTab({
         </div>
       </div>
 
+      {!globalAutoRenewal && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl px-3.5 py-2.5 text-[11px] font-semibold">
+          Renovação automática global desligada nas Configurações ADM. Mesmo com o cliente em Auto ON, o pagamento não renova sozinho — só renova quando a chave global e a do cliente estão ativas.
+        </div>
+      )}
+
       {visible.length === 0 ? (
         <div className="bg-white rounded-2xl p-8 text-center text-xs text-slate-400 shadow-sm border border-slate-100">
           Nenhum cliente encontrado para este filtro.
@@ -1136,9 +1179,14 @@ function AdminClientsTab({
                       {c.iptv_login ? ` · IPTV: ${c.iptv_login}` : ""}
                     </p>
                   </div>
-                  <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${badgeClass}`}>
-                    {statusText}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${(autoRenewalOverrides[c.id] ?? c.auto_renewal_enabled !== false) ? "bg-sky-50 text-sky-700 border-sky-200" : "bg-slate-100 text-slate-500 border-slate-200"}`}>
+                      {(autoRenewalOverrides[c.id] ?? c.auto_renewal_enabled !== false) ? "Auto ON" : "Auto OFF"}
+                    </span>
+                    <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${badgeClass}`}>
+                      {statusText}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between text-xs bg-slate-50 rounded-xl px-3 py-2">
@@ -1154,6 +1202,26 @@ function AdminClientsTab({
                     <span className="text-slate-400 text-[10px] block">Vencimento</span>
                     <span className="font-bold text-slate-800">{formatDateBR(c.due_date)}</span>
                   </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-slate-800">Renovação automática deste cliente</p>
+                    <p className="text-[10px] text-slate-500">
+                      {globalAutoRenewal
+                        ? "Ao pagar, renova sozinho se estiver ativa"
+                        : "Chave global desligada: não renova sozinho"}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={autoRenewalOverrides[c.id] ?? c.auto_renewal_enabled !== false}
+                    disabled={toggleAutoRenewal.isPending}
+                    onCheckedChange={(enabled) => {
+                      setAutoRenewalOverrides((prev) => ({ ...prev, [c.id]: enabled }));
+                      toggleAutoRenewal.mutate({ c, enabled });
+                    }}
+                    className={PORTAL_SWITCH_CLASS}
+                  />
                 </div>
 
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -2097,6 +2165,7 @@ function AdminConfigSubView({
   const [seriesText, setSeriesText] = useState(data.settings.updates_series_text);
   const [gamesText, setGamesText] = useState(data.settings.updates_games_text);
   const [referralEnabled, setReferralEnabled] = useState(data.settings.referral_enabled);
+  const [autoRenewalEnabled, setAutoRenewalEnabled] = useState(data.settings.auto_renewal_enabled !== false);
 
   const saveCfg = useMutation({
     mutationFn: () =>
@@ -2110,6 +2179,7 @@ function AdminConfigSubView({
           updates_series_text: seriesText,
           updates_games_text: gamesText,
           referral_enabled: referralEnabled,
+          auto_renewal_enabled: autoRenewalEnabled,
         },
       }),
     onSuccess: () => {
@@ -2171,6 +2241,21 @@ function AdminConfigSubView({
           <Switch
             checked={referralEnabled}
             onCheckedChange={setReferralEnabled}
+            className={PORTAL_SWITCH_CLASS}
+          />
+        </div>
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+          <div className="min-w-0">
+            <Label className="text-xs font-bold text-slate-800 cursor-pointer">
+              Renovação Automática (chave global)
+            </Label>
+            <p className="text-[10px] text-slate-500">
+              Desligada, nenhum cliente renova sozinho ao pagar, mesmo com Auto ON no cadastro.
+            </p>
+          </div>
+          <Switch
+            checked={autoRenewalEnabled}
+            onCheckedChange={setAutoRenewalEnabled}
             className={PORTAL_SWITCH_CLASS}
           />
         </div>
@@ -2936,6 +3021,7 @@ function ClientFormDialog({
   servers,
   defaultDue,
   onSaved,
+  globalAutoRenewalEnabled = true,
   onCreatedServerAccess,
 }: {
   open: boolean;
@@ -2945,6 +3031,7 @@ function ClientFormDialog({
   servers: AdminServerRow[];
   defaultDue: string;
   onSaved: () => void;
+  globalAutoRenewalEnabled?: boolean;
   onCreatedServerAccess?: (result: CreatedServerClientResult) => void;
 }) {
   const [name, setName] = useState("");
@@ -2957,6 +3044,7 @@ function ClientFormDialog({
   const [points, setPoints] = useState("1");
   const [dueDate, setDueDate] = useState(defaultDue);
   const [autoCharge, setAutoCharge] = useState(true);
+  const [autoRenewal, setAutoRenewal] = useState(true);
   const [notes, setNotes] = useState("");
   const [referredByCode, setReferredByCode] = useState("");
 
@@ -3019,6 +3107,7 @@ function ClientFormDialog({
       setPoints(String(editing.points ?? 1));
       setDueDate(editing.due_date || defaultDue);
       setAutoCharge(editing.auto_charge !== false);
+      setAutoRenewal(editing.auto_renewal_enabled !== false);
       setNotes(editing.notes ?? "");
       setReferredByCode(editing.referred_by_code ?? "");
       setCreateOnServer(false);
@@ -3033,6 +3122,7 @@ function ClientFormDialog({
       setPoints("1");
       setDueDate(defaultDue);
       setAutoCharge(true);
+      setAutoRenewal(true);
       setNotes("");
       setReferredByCode("");
       setCreateOnServer(false);
@@ -3072,6 +3162,7 @@ function ClientFormDialog({
         points: Number(points) || 1,
         due_date: dueDate,
         auto_charge: autoCharge,
+        auto_renewal_enabled: autoRenewal,
         notes,
         status: editing?.status,
         referred_by_code: referredByCode.trim().toUpperCase(),
@@ -3308,6 +3399,22 @@ function ClientFormDialog({
               <Switch
                 checked={autoCharge}
                 onCheckedChange={setAutoCharge}
+                className={PORTAL_SWITCH_CLASS}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-800">Renovação automática deste cliente</p>
+                <p className="text-[10px] text-slate-500">
+                  {globalAutoRenewalEnabled
+                    ? "Ao confirmar o pagamento, renova sozinho"
+                    : "Chave global desligada nas Configurações ADM: só renova quando ambas estiverem ativas"}
+                </p>
+              </div>
+              <Switch
+                checked={autoRenewal}
+                onCheckedChange={setAutoRenewal}
                 className={PORTAL_SWITCH_CLASS}
               />
             </div>

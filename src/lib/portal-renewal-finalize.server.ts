@@ -100,8 +100,53 @@ export async function finalizePaidRenewal(
   let resolvedPhone: string | null = clientFallback?.phone ?? null;
   let resolvedNewDue: string | null = null;
 
-  // 1. Estende vencimento do cliente IPTV
+  // Renovação automática: só estende com chave global E opção do cliente ativas.
+  // Coluna ainda não migrada degrada para o comportamento atual (renova).
+  let autoRenewalAllowed = true;
   if (renewal.days > 0 && renewal.client_id) {
+    try {
+      const { shouldAutoRenew } = await import("./auto-renewal");
+      const [{ data: clientFlag }, { data: settingsFlag }] = await Promise.all([
+        (supabaseAdmin.from("clients") as any)
+          .select("auto_renewal_enabled, points")
+          .eq("id", renewal.client_id)
+          .maybeSingle(),
+        (supabaseAdmin.from("settings") as any)
+          .select("auto_renewal_enabled")
+          .eq("user_id", renewal.user_id)
+          .maybeSingle(),
+      ]);
+      autoRenewalAllowed = shouldAutoRenew({
+        globalEnabled: settingsFlag?.auto_renewal_enabled,
+        clientEnabled: clientFlag?.auto_renewal_enabled,
+        points: clientFlag?.points,
+      });
+    } catch {
+      autoRenewalAllowed = true;
+    }
+    if (!autoRenewalAllowed) {
+      console.log(`[finalizePaidRenewal] auto-renewal OFF (global/cliente): pagamento ${renewal.id} marcado como pago sem estender vencimento nem gastar créditos`);
+      const { error: payErr } = await supabaseAdmin.from("payments").insert({
+        client_id: renewal.client_id,
+        user_id: renewal.user_id,
+        amount_cents: amountCents,
+        paid_at: paidAtIso,
+        method: isCard ? "cartao_mercadopago" : "pix_mercadopago",
+        notes: `${notes} (renovação automática desligada: vencimento não estendido)`,
+      });
+      if (payErr) console.error("[finalizePaidRenewal] payments insert failed:", payErr);
+      const { data: cRow } = await supabaseAdmin
+        .from("clients")
+        .select("name, phone")
+        .eq("id", renewal.client_id)
+        .maybeSingle();
+      if (cRow?.name) resolvedName = cRow.name;
+      if (cRow?.phone) resolvedPhone = cRow.phone;
+    }
+  }
+
+  // 1. Estende vencimento do cliente IPTV
+  if (renewal.days > 0 && renewal.client_id && autoRenewalAllowed) {
     let rpcDone = false;
 
     // Busca dados prévios do cliente para garantir nome, telefone e data fixa

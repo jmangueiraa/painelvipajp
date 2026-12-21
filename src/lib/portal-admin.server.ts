@@ -267,14 +267,25 @@ export async function getAdminFullSnapshot() {
   const curYear = Number(today.slice(0, 4));
   const curMonthNum = Number(today.slice(5, 7)) - 1;
 
-  const [clientsRes, paymentsRes, storeProdsRes, settingsRow, catalog] = await Promise.all([
-    supabaseAdmin
+  const fetchClients = async () => {
+    const baseCols =
+      "id,user_id,name,phone,email,iptv_login,iptv_password,plan_id,server_id,price_cents,due_date,status,auto_charge,notes,points,pwa_installed_at,last_login_at,last_device,login_count,referral_code,referred_by,partner_id,partner_code,bonus_days,created_at";
+    const withRenewal = await supabaseAdmin
       .from("clients")
-      .select(
-        "id,user_id,name,phone,email,iptv_login,iptv_password,plan_id,server_id,price_cents,due_date,status,auto_charge,notes,points,pwa_installed_at,last_login_at,last_device,login_count,referral_code,referred_by,partner_id,partner_code,bonus_days,created_at",
-      )
+      .select(`${baseCols},auto_renewal_enabled`)
       .order("due_date", { ascending: true })
-      .limit(2000),
+      .limit(2000);
+    if (!withRenewal.error) return withRenewal;
+    // Coluna ainda não migrada: degrada sem quebrar a listagem.
+    return supabaseAdmin
+      .from("clients")
+      .select(baseCols)
+      .order("due_date", { ascending: true })
+      .limit(2000);
+  };
+
+  const [clientsRes, paymentsRes, storeProdsRes, settingsRow, catalog] = await Promise.all([
+    fetchClients(),
     supabaseAdmin
       .from("payments")
       .select("id,client_id,amount_cents,method,paid_at,notes")
@@ -498,6 +509,7 @@ export async function getAdminFullSnapshot() {
     pix_name: settingsRow?.pix_name ?? "",
     pix_bank: settingsRow?.pix_bank ?? "",
     referral_enabled: settingsRow?.referral_enabled ?? true,
+    auto_renewal_enabled: settingsRow?.auto_renewal_enabled ?? true,
     subscription_expires_at: settingsRow?.subscription_expires_at ?? null,
     subscription_monthly_cents: settingsRow?.subscription_monthly_cents ?? 0,
   };
