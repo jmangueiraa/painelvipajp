@@ -122,6 +122,7 @@ const NON_REPEATABLE_ACTIONS = new Set([
   "send_client_whatsapp",
   "set_server_auto_renewal",
   "set_server_auto_renewal_bulk",
+  "sync_due_dates_rboys",
 ]);
 
 function isNonRepeatableAction(init?: RequestInit): boolean {

@@ -2647,6 +2647,22 @@ function AdminServerClientsSubView({
     });
   }, [allClients, search, statusFilter, typeFilter, data.today]);
 
+  const syncDueDates = useMutation({
+    mutationFn: () => adminPost("sync_due_dates_rboys", {}),
+    onSuccess: (res: any) => {
+      toast.success(`Vencimentos sincronizados: ${res?.updated ?? 0} atualizado(s), ${res?.unchanged ?? 0} já igual(is), ${res?.unlinked ?? 0} sem vínculo${res?.errors ? `, ${res.errors} erro(s)` : ""}.`);
+      onChanged();
+      void serverQuery.refetch();
+    },
+    onError: (e: Error) => toast.error(e.message || "Falha ao sincronizar vencimentos do RBOYS"),
+  });
+
+  const handleSyncDueDates = () => {
+    if (syncDueDates.isPending) return;
+    if (!window.confirm("Sincronizar as datas de vencimento do painel do cliente com o RBOYS?\n\nO RBOYS é a fonte oficial: cadastros vinculados com data divergente serão atualizados. Nenhum cliente novo é criado e, se o servidor não responder, nada é alterado.")) return;
+    syncDueDates.mutate();
+  };
+
   const handleBulkAutoRenewal = (enabled: boolean) => {
     const clients = filteredClients.map((c) => ({ username: c.username, service_type: String(c.type) }));
     if (clients.length === 0 || bulkAutoRenewal.isPending) return;
@@ -2867,6 +2883,9 @@ function AdminServerClientsSubView({
             {bulkAutoRenewal.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Desativar Auto de todos"}
           </Button>
         </div>
+        <Button type="button" size="sm" variant="outline" disabled={syncDueDates.isPending} onClick={handleSyncDueDates} className="h-9 w-full rounded-xl font-bold border-orange-200 text-[#FF5500]">
+          {syncDueDates.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Sincronizar vencimentos do RBOYS"}
+        </Button>
       </div>
 
       {/* Lista de Clientes */}

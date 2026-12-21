@@ -17,6 +17,7 @@ export const REMOTE_VALIDATED_ACTIONS = new Set([
   "send_reactivation_client",
   "set_server_auto_renewal",
   "set_server_auto_renewal_bulk",
+  "sync_due_dates_rboys",
 ]);
 
 const validatedUntil = new Map<string, number>();

@@ -338,6 +338,15 @@ export const Route = createFileRoute("/api/public/portal/admin")({
             return json({ ok: true, updated: entries.length, local_updated: localUpdated, enabled }, request);
           }
 
+          if (action === "sync_due_dates_rboys") {
+            const { syncDueDatesFromServer } = await import("@/lib/due-date-sync.server");
+            const result = await syncDueDatesFromServer(ownerId, { force: true });
+            if (!result.ok && result.skipped) {
+              return json({ error: `Não foi possível sincronizar agora (${result.skipped}). Nenhuma data foi alterada.` }, request, { status: 502 });
+            }
+            return json(result, request);
+          }
+
           if (action === "save_settings") {
             const patchInput = (body.patch ?? {}) as Record<string, any>;
             const patch: Record<string, any> = {};

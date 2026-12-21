@@ -47,6 +47,20 @@ export const Route = createFileRoute("/api/public/portal/me")({
                   }));
                 }
               }
+              // RBOYS é a fonte oficial do vencimento: sincroniza (best-effort,
+              // com cache) e exibe a data sincronizada. Falha do servidor
+              // mantém a data local, sem quebrar o portal.
+              try {
+                const c: any = (rpcData as any).client;
+                if (c?.iptv_login && c?.user_id) {
+                  const { syncDueDatesFromServer } = await import("@/lib/due-date-sync.server");
+                  const res = await syncDueDatesFromServer(c.user_id, { onlyLogin: c.iptv_login });
+                  if (res.updated > 0 && c.id) {
+                    const { data: fresh } = await supabaseAdmin.from("clients").select("due_date,status").eq("id", c.id).maybeSingle();
+                    if (fresh?.due_date) { c.due_date = fresh.due_date; if (fresh.status) c.status = fresh.status; }
+                  }
+                }
+              } catch { /* mantém data local */ }
               return json(rpcData, request);
             }
           } catch (rpcEx) {
@@ -56,6 +70,18 @@ export const Route = createFileRoute("/api/public/portal/me")({
           const portal = await import("@/integrations/portal/session.server");
           const client = await portal.getSessionFromRequest(request);
           if (!client) return json({ error: "Sessão inválida" }, request, { status: 401 });
+
+          // Sincroniza vencimento com o RBOYS (fonte oficial), best-effort.
+          try {
+            if ((client as any).iptv_login && client.user_id) {
+              const { syncDueDatesFromServer } = await import("@/lib/due-date-sync.server");
+              const res = await syncDueDatesFromServer(client.user_id, { onlyLogin: (client as any).iptv_login });
+              if (res.updated > 0) {
+                const { data: fresh } = await supabaseAdmin.from("clients").select("due_date,status").eq("id", client.id).maybeSingle();
+                if (fresh?.due_date) { (client as any).due_date = fresh.due_date; if (fresh.status) (client as any).status = fresh.status; }
+              }
+            }
+          } catch { /* mantém data local */ }
 
           const { data: clientRow } = await supabaseAdmin.from("clients").select("allowed_plan_ids").eq("id", client.id).maybeSingle();
           const allowedIds = (clientRow?.allowed_plan_ids ?? []) as string[];
