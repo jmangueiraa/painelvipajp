@@ -39,6 +39,47 @@ export interface PaymentExtendedInfo {
   metadata?: Record<string, unknown> | null;
 }
 
+// Reavalia Auto ON/OFF e tenta de novo só a extensão no servidor.
+async function retryServerExtend(renewal: {
+  id: string; client_id: string | null; user_id: string; days: number;
+  server_extend_attempts?: number | null;
+}): Promise<string> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { shouldAutoRenew } = await import("./auto-renewal");
+    const [{ data: clientFlag }, { data: settingsFlag }] = await Promise.all([
+      (supabaseAdmin.from("clients") as any)
+        .select("auto_renewal_enabled, points, iptv_login")
+        .eq("id", renewal.client_id).maybeSingle(),
+      (supabaseAdmin.from("settings") as any)
+        .select("auto_renewal_enabled").eq("user_id", renewal.user_id).maybeSingle(),
+    ]);
+    const allowed = shouldAutoRenew({
+      globalEnabled: settingsFlag?.auto_renewal_enabled,
+      clientEnabled: clientFlag?.auto_renewal_enabled,
+      points: clientFlag?.points,
+    });
+    const { extendClientOnRboys } = await import("./rboys-renewal.server");
+    const outcome = await extendClientOnRboys({
+      renewalId: renewal.id, ownerId: renewal.user_id, days: renewal.days,
+      allowed, login: clientFlag?.iptv_login, screens: clientFlag?.points,
+      attempts: renewal.server_extend_attempts,
+    });
+    if (outcome.status === "done" && outcome.serverDueDate && renewal.client_id) {
+      await supabaseAdmin.from("clients")
+        .update({ due_date: outcome.serverDueDate, status: "ativo" })
+        .eq("id", renewal.client_id);
+    }
+    if (outcome.status === "failed") {
+      console.error(`[finalizePaidRenewal] retry RBOYS falhou (${renewal.id}): ${outcome.error}`);
+    }
+    return outcome.status;
+  } catch (e) {
+    console.error("[finalizePaidRenewal] retry RBOYS exception:", e);
+    return "failed";
+  }
+}
+
 export async function finalizePaidRenewal(
   renewalId: string,
   paymentInfo: PaymentExtendedInfo,
@@ -64,6 +105,8 @@ export async function finalizePaidRenewal(
     status: string;
     label: string | null;
     buyer_id: string | null;
+    server_extend_status?: string | null;
+    server_extend_attempts?: number | null;
   };
 
   const paidAtIso = paymentInfo.date_approved ?? new Date().toISOString();
@@ -81,7 +124,16 @@ export async function finalizePaidRenewal(
     .select("id")
     .maybeSingle();
 
-  if (!claimed) return { ok: true, claimed: false, reason: "already processed" };
+  if (!claimed) {
+    // Retry seguro: fatura já paga cuja extensão no RBOYS falhou.
+    // Só 'failed' retenta — fatura antiga sem flag não estende de novo
+    // (Augusto pode já ter renovado manual).
+    if (renewal.server_extend_status === "failed" && renewal.days > 0 && renewal.client_id) {
+      const retry = await retryServerExtend(renewal);
+      return { ok: true, claimed: false, reason: `already processed; server extend retry: ${retry}` };
+    }
+    return { ok: true, claimed: false, reason: "already processed" };
+  }
 
   const amountCents =
     renewal.amount_cents ??
@@ -92,7 +144,7 @@ export async function finalizePaidRenewal(
     paymentInfo.payment_method_id === "credit_card" ||
     (paymentInfo.payment_method_id && !["pix", "bolbradesco"].includes(paymentInfo.payment_method_id));
 
-  const notes = renewal.days > 0
+  let notes = renewal.days > 0
     ? `Renovação ${renewal.days} dias - Mercado Pago${paymentInfo.id ? ` (id ${paymentInfo.id})` : ""}`
     : `${renewal.label ?? "Produto avulso"} - Mercado Pago${paymentInfo.id ? ` (id ${paymentInfo.id})` : ""}`;
 
@@ -103,6 +155,9 @@ export async function finalizePaidRenewal(
   // Renovação automática: só estende com chave global E opção do cliente ativas.
   // Coluna ainda não migrada degrada para o comportamento atual (renova).
   let autoRenewalAllowed = true;
+  let serverLogin: string | null = null;
+  let clientScreens: number | null = null;
+  let serverExtendError: string | null = null;
   if (renewal.days > 0 && renewal.client_id) {
     try {
       const { shouldAutoRenew } = await import("./auto-renewal");
@@ -117,13 +172,14 @@ export async function finalizePaidRenewal(
           .maybeSingle(),
       ]);
       let serverEnabled: boolean | null = null;
-      const serverLogin = String(clientFlag?.iptv_login ?? "").trim().toLowerCase();
+      serverLogin = String(clientFlag?.iptv_login ?? "").trim().toLowerCase() || null;
+      clientScreens = clientFlag?.points ?? null;
       if (serverLogin) {
         try {
           const { data: overrides } = await ((supabaseAdmin as any).from("auto_renewal_overrides"))
             .select("auto_renewal_enabled")
             .eq("owner_id", renewal.user_id)
-            .eq("server_login", serverLogin);
+            .eq("server_login", serverLogin as string);
           if (Array.isArray(overrides) && overrides.some((o: any) => o.auto_renewal_enabled === false)) serverEnabled = false;
           else if (Array.isArray(overrides) && overrides.length) serverEnabled = true;
         } catch { /* tabela ainda não migrada: degrada */ }
@@ -158,6 +214,32 @@ export async function finalizePaidRenewal(
     }
   }
 
+  // 1a. Estende no servidor RBOYS (fonte oficial). Falha não desfaz o
+  // pagamento: registra erro na fatura e avisa para renovar manual.
+  let serverDueDate: string | null = null;
+  if (renewal.days > 0 && renewal.client_id) {
+    try {
+      const { extendClientOnRboys } = await import("./rboys-renewal.server");
+      const outcome = await extendClientOnRboys({
+        renewalId: renewal.id, ownerId: renewal.user_id, days: renewal.days,
+        allowed: autoRenewalAllowed, login: serverLogin, screens: clientScreens,
+        attempts: renewal.server_extend_attempts,
+      });
+      if (outcome.status === "done") {
+        serverDueDate = outcome.serverDueDate ?? null;
+        notes = `${notes} (renovado no RBOYS)`;
+        console.log(`[finalizePaidRenewal] RBOYS estendido: ${serverLogin} plano ${outcome.planId} -> ${serverDueDate ?? "?"}`);
+      } else if (outcome.status === "failed") {
+        serverExtendError = outcome.error;
+        notes = `${notes} (⚠️ falha ao renovar no RBOYS: ${outcome.error})`;
+        console.error(`[finalizePaidRenewal] RBOYS extend falhou (${renewal.id}): ${outcome.error}`);
+      }
+    } catch (e) {
+      serverExtendError = e instanceof Error ? e.message : String(e);
+      console.error("[finalizePaidRenewal] RBOYS extend exception:", e);
+    }
+  }
+
   // 1. Estende vencimento do cliente IPTV
   if (renewal.days > 0 && renewal.client_id && autoRenewalAllowed) {
     let rpcDone = false;
@@ -178,7 +260,7 @@ export async function finalizePaidRenewal(
     const { calculateRenewalDueDate } = await import("./format");
     const { computeStatus } = await import("./status");
     const renewalDateSP = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(paidAtIso));
-    const expectedDue = calculateRenewalDueDate(current, days, renewalDateSP);
+    const expectedDue = serverDueDate ?? calculateRenewalDueDate(current, days, renewalDateSP);
 
     // Tentativa A: RPC SECURITY DEFINER (imune a RLS)
     try {
@@ -346,6 +428,9 @@ export async function finalizePaidRenewal(
       plano: renewal.days > 0 ? `Renovação ${renewal.days} dias` : (renewal.label ?? "Produto avulso"),
       valor: (amountCents / 100).toFixed(2).replace(".", ","),
       metodo,
+      extra: serverExtendError
+        ? `⚠️ Pagamento confirmado, mas a renovação no RBOYS falhou (${serverExtendError}). Renove manual no servidor.`
+        : null,
     };
     if (renewal.days > 0) {
       await notify("renewal", payload);
