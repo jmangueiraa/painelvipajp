@@ -2,6 +2,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { portalCorsHeaders, portalOptions } from "@/lib/portal-cors";
 import { parseUA } from "@/lib/ua";
 
+// Limite simples contra tentativa em massa (por IP+usuário, em memória).
+const attempts = new Map<string, { count: number; resetAt: number }>();
+function rateLimited(key: string): boolean {
+  const now = Date.now();
+  const hit = attempts.get(key);
+  if (!hit || hit.resetAt < now) { attempts.set(key, { count: 1, resetAt: now + 10 * 60 * 1000 }); return false; }
+  hit.count += 1;
+  return hit.count > 10;
+}
+
 function json(data: unknown, request: Request, init?: ResponseInit) {
   return Response.json(data, { ...init, headers: { "Cache-Control": "no-store", ...portalCorsHeaders(request), ...(init?.headers ?? {}) } });
 }
@@ -17,6 +27,11 @@ export const Route = createFileRoute("/api/public/portal/login-password")({
           const password = (body.password ?? "").trim();
           if (username.length < 1 || password.length < 1) {
             return json({ error: "Informe login e senha." }, request, { status: 400 });
+          }
+
+          const ipKey = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "sem-ip";
+          if (rateLimited(`${ipKey}:${username.toLowerCase()}`)) {
+            return json({ error: "Muitas tentativas. Aguarde alguns minutos e tente de novo." }, request, { status: 429 });
           }
 
           const portalAdmin = await import("@/lib/portal-admin.server");
@@ -42,9 +57,7 @@ export const Route = createFileRoute("/api/public/portal/login-password")({
               if (r.success && r.token) {
                 return json({ token: r.token, expires_at: r.expires_at }, request);
               }
-              if (r.error) {
-                return json({ error: r.error }, request, { status: 401 });
-              }
+              // Erro do RPC não encerra: cliente só do RBOYS ainda pode entrar abaixo.
             }
           } catch (rpcEx) {
             console.warn("[portal login rpc fallback]", rpcEx);
@@ -60,18 +73,9 @@ export const Route = createFileRoute("/api/public/portal/login-password")({
             .from("clients")
             .select("id,user_id,name,phone,email,doc,portal_username,portal_password_hash,iptv_login,iptv_password,login_count")
             .limit(2000);
-          if (error) {
-            console.error("[portal login-password error]", error);
-            return json({ error: `Falha ao consultar clientes: ${error.message || "erro no banco de dados"}` }, request, { status: 500 });
-          }
+          if (error) console.error("[portal login-password local lookup]", error.message);
 
-          if (!rows || rows.length === 0) {
-            return json({
-              error: "Nenhum cliente retornado do banco. Bloqueio de RLS ativo no Supabase. Execute o script SQL no Supabase para liberar o acesso.",
-            }, request, { status: 401 });
-          }
-
-          const match = rows.find((r) => {
+          const match = (rows ?? []).find((r) => {
             const nameMatches = normalize(r.name) === usernameLower;
             const portalUserMatches = normalize(r.portal_username) === usernameLower;
             const iptvUserMatches = normalize(r.iptv_login) === usernameLower;
@@ -103,13 +107,24 @@ export const Route = createFileRoute("/api/public/portal/login-password")({
 
             return userMatches && passMatches;
           });
-          if (!match) return json({ error: "Login ou senha incorretos." }, request, { status: 401 });
+          // 3. Login/senha do RBOYS: confere no servidor e vincula/cria cadastro mínimo.
+          let clientId = match?.id as string | undefined;
+          let ownerId = match?.user_id as string | undefined;
+          let loginCount = match?.login_count ?? 0;
+          if (!match) {
+            const { loginWithRboysCredentials } = await import("@/lib/rboys-login.server");
+            const rboys = await loginWithRboysCredentials(username, password);
+            if (!rboys) return json({ error: "Login ou senha incorretos." }, request, { status: 401 });
+            clientId = rboys.clientId;
+            ownerId = rboys.ownerId;
+            loginCount = rboys.loginCount;
+          }
 
           const token = portal.genSessionToken();
           const tokenHash = portal.sha256(token);
           const expires = new Date(Date.now() + portal.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
           const { error: sessionError } = await supabaseAdmin.from("portal_sessions").insert({
-            client_id: match.id,
+            client_id: clientId!,
             token_hash: tokenHash,
             expires_at: expires,
           });
@@ -129,14 +144,14 @@ export const Route = createFileRoute("/api/public/portal/login-password")({
           await supabaseAdmin
             .from("clients")
             .update({
-              login_count: (match.login_count ?? 0) + 1,
+              login_count: loginCount + 1,
               last_login_at: nowISO,
               last_device: `${os} · ${browser}`,
             })
-            .eq("id", match.id);
+            .eq("id", clientId!);
           await supabaseAdmin.from("portal_access_log").insert({
-            client_id: match.id,
-            user_id: match.user_id,
+            client_id: clientId!,
+            user_id: ownerId!,
             ip,
             os,
             browser,
