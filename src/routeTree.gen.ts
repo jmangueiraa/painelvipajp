@@ -43,6 +43,7 @@ import { Route as AuthenticatedAdminIndicaTabRouteImport } from './routes/_authe
 import { Route as ApiPublicAppMpWebhookRouteImport } from './routes/api/public/app/mp-webhook'
 import { Route as ApiPublicHooksAutoChargesRouteImport } from './routes/api/public/hooks/auto-charges'
 import { Route as ApiPublicPortalAdminRouteImport } from './routes/api/public/portal/admin'
+import { Route as ApiPublicPortalAgentClientLookupRouteImport } from './routes/api/public/portal/agent-client-lookup'
 import { Route as ApiPublicPortalAiAgentChatRouteImport } from './routes/api/public/portal/ai-agent-chat'
 import { Route as ApiPublicPortalChangePlanRouteImport } from './routes/api/public/portal/change-plan'
 import { Route as ApiPublicPortalLoginPasswordRouteImport } from './routes/api/public/portal/login-password'
@@ -249,6 +250,12 @@ const ApiPublicPortalAdminRoute = ApiPublicPortalAdminRouteImport.update({
   path: '/api/public/portal/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicPortalAgentClientLookupRoute =
+  ApiPublicPortalAgentClientLookupRouteImport.update({
+    id: '/api/public/portal/agent-client-lookup',
+    path: '/api/public/portal/agent-client-lookup',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicPortalAiAgentChatRoute =
   ApiPublicPortalAiAgentChatRouteImport.update({
     id: '/api/public/portal/ai-agent-chat',
@@ -414,6 +421,7 @@ export interface FileRoutesByFullPath {
   '/api/public/app/mp-webhook': typeof ApiPublicAppMpWebhookRoute
   '/api/public/hooks/auto-charges': typeof ApiPublicHooksAutoChargesRoute
   '/api/public/portal/admin': typeof ApiPublicPortalAdminRoute
+  '/api/public/portal/agent-client-lookup': typeof ApiPublicPortalAgentClientLookupRoute
   '/api/public/portal/ai-agent-chat': typeof ApiPublicPortalAiAgentChatRoute
   '/api/public/portal/change-plan': typeof ApiPublicPortalChangePlanRoute
   '/api/public/portal/login-password': typeof ApiPublicPortalLoginPasswordRoute
@@ -472,6 +480,7 @@ export interface FileRoutesByTo {
   '/api/public/app/mp-webhook': typeof ApiPublicAppMpWebhookRoute
   '/api/public/hooks/auto-charges': typeof ApiPublicHooksAutoChargesRoute
   '/api/public/portal/admin': typeof ApiPublicPortalAdminRoute
+  '/api/public/portal/agent-client-lookup': typeof ApiPublicPortalAgentClientLookupRoute
   '/api/public/portal/ai-agent-chat': typeof ApiPublicPortalAiAgentChatRoute
   '/api/public/portal/change-plan': typeof ApiPublicPortalChangePlanRoute
   '/api/public/portal/login-password': typeof ApiPublicPortalLoginPasswordRoute
@@ -532,6 +541,7 @@ export interface FileRoutesById {
   '/api/public/app/mp-webhook': typeof ApiPublicAppMpWebhookRoute
   '/api/public/hooks/auto-charges': typeof ApiPublicHooksAutoChargesRoute
   '/api/public/portal/admin': typeof ApiPublicPortalAdminRoute
+  '/api/public/portal/agent-client-lookup': typeof ApiPublicPortalAgentClientLookupRoute
   '/api/public/portal/ai-agent-chat': typeof ApiPublicPortalAiAgentChatRoute
   '/api/public/portal/change-plan': typeof ApiPublicPortalChangePlanRoute
   '/api/public/portal/login-password': typeof ApiPublicPortalLoginPasswordRoute
@@ -592,6 +602,7 @@ export interface FileRouteTypes {
     | '/api/public/app/mp-webhook'
     | '/api/public/hooks/auto-charges'
     | '/api/public/portal/admin'
+    | '/api/public/portal/agent-client-lookup'
     | '/api/public/portal/ai-agent-chat'
     | '/api/public/portal/change-plan'
     | '/api/public/portal/login-password'
@@ -650,6 +661,7 @@ export interface FileRouteTypes {
     | '/api/public/app/mp-webhook'
     | '/api/public/hooks/auto-charges'
     | '/api/public/portal/admin'
+    | '/api/public/portal/agent-client-lookup'
     | '/api/public/portal/ai-agent-chat'
     | '/api/public/portal/change-plan'
     | '/api/public/portal/login-password'
@@ -709,6 +721,7 @@ export interface FileRouteTypes {
     | '/api/public/app/mp-webhook'
     | '/api/public/hooks/auto-charges'
     | '/api/public/portal/admin'
+    | '/api/public/portal/agent-client-lookup'
     | '/api/public/portal/ai-agent-chat'
     | '/api/public/portal/change-plan'
     | '/api/public/portal/login-password'
@@ -750,6 +763,7 @@ export interface RootRouteChildren {
   ApiPublicAppMpWebhookRoute: typeof ApiPublicAppMpWebhookRoute
   ApiPublicHooksAutoChargesRoute: typeof ApiPublicHooksAutoChargesRoute
   ApiPublicPortalAdminRoute: typeof ApiPublicPortalAdminRoute
+  ApiPublicPortalAgentClientLookupRoute: typeof ApiPublicPortalAgentClientLookupRoute
   ApiPublicPortalAiAgentChatRoute: typeof ApiPublicPortalAiAgentChatRoute
   ApiPublicPortalChangePlanRoute: typeof ApiPublicPortalChangePlanRoute
   ApiPublicPortalLoginPasswordRoute: typeof ApiPublicPortalLoginPasswordRoute
@@ -1015,6 +1029,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicPortalAdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/portal/agent-client-lookup': {
+      id: '/api/public/portal/agent-client-lookup'
+      path: '/api/public/portal/agent-client-lookup'
+      fullPath: '/api/public/portal/agent-client-lookup'
+      preLoaderRoute: typeof ApiPublicPortalAgentClientLookupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/portal/ai-agent-chat': {
       id: '/api/public/portal/ai-agent-chat'
       path: '/api/public/portal/ai-agent-chat'
@@ -1269,6 +1290,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicAppMpWebhookRoute: ApiPublicAppMpWebhookRoute,
   ApiPublicHooksAutoChargesRoute: ApiPublicHooksAutoChargesRoute,
   ApiPublicPortalAdminRoute: ApiPublicPortalAdminRoute,
+  ApiPublicPortalAgentClientLookupRoute: ApiPublicPortalAgentClientLookupRoute,
   ApiPublicPortalAiAgentChatRoute: ApiPublicPortalAiAgentChatRoute,
   ApiPublicPortalChangePlanRoute: ApiPublicPortalChangePlanRoute,
   ApiPublicPortalLoginPasswordRoute: ApiPublicPortalLoginPasswordRoute,
