@@ -45,6 +45,7 @@ import { Route as ApiPublicHooksAutoChargesRouteImport } from './routes/api/publ
 import { Route as ApiPublicPortalAdminRouteImport } from './routes/api/public/portal/admin'
 import { Route as ApiPublicPortalAgentClientLookupRouteImport } from './routes/api/public/portal/agent-client-lookup'
 import { Route as ApiPublicPortalAiAgentChatRouteImport } from './routes/api/public/portal/ai-agent-chat'
+import { Route as ApiPublicPortalCardSubscriptionRouteImport } from './routes/api/public/portal/card-subscription'
 import { Route as ApiPublicPortalChangePlanRouteImport } from './routes/api/public/portal/change-plan'
 import { Route as ApiPublicPortalLoginPasswordRouteImport } from './routes/api/public/portal/login-password'
 import { Route as ApiPublicPortalLogoutRouteImport } from './routes/api/public/portal/logout'
@@ -262,6 +263,12 @@ const ApiPublicPortalAiAgentChatRoute =
     path: '/api/public/portal/ai-agent-chat',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicPortalCardSubscriptionRoute =
+  ApiPublicPortalCardSubscriptionRouteImport.update({
+    id: '/api/public/portal/card-subscription',
+    path: '/api/public/portal/card-subscription',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicPortalChangePlanRoute =
   ApiPublicPortalChangePlanRouteImport.update({
     id: '/api/public/portal/change-plan',
@@ -423,6 +430,7 @@ export interface FileRoutesByFullPath {
   '/api/public/portal/admin': typeof ApiPublicPortalAdminRoute
   '/api/public/portal/agent-client-lookup': typeof ApiPublicPortalAgentClientLookupRoute
   '/api/public/portal/ai-agent-chat': typeof ApiPublicPortalAiAgentChatRoute
+  '/api/public/portal/card-subscription': typeof ApiPublicPortalCardSubscriptionRoute
   '/api/public/portal/change-plan': typeof ApiPublicPortalChangePlanRoute
   '/api/public/portal/login-password': typeof ApiPublicPortalLoginPasswordRoute
   '/api/public/portal/logout': typeof ApiPublicPortalLogoutRoute
@@ -482,6 +490,7 @@ export interface FileRoutesByTo {
   '/api/public/portal/admin': typeof ApiPublicPortalAdminRoute
   '/api/public/portal/agent-client-lookup': typeof ApiPublicPortalAgentClientLookupRoute
   '/api/public/portal/ai-agent-chat': typeof ApiPublicPortalAiAgentChatRoute
+  '/api/public/portal/card-subscription': typeof ApiPublicPortalCardSubscriptionRoute
   '/api/public/portal/change-plan': typeof ApiPublicPortalChangePlanRoute
   '/api/public/portal/login-password': typeof ApiPublicPortalLoginPasswordRoute
   '/api/public/portal/logout': typeof ApiPublicPortalLogoutRoute
@@ -543,6 +552,7 @@ export interface FileRoutesById {
   '/api/public/portal/admin': typeof ApiPublicPortalAdminRoute
   '/api/public/portal/agent-client-lookup': typeof ApiPublicPortalAgentClientLookupRoute
   '/api/public/portal/ai-agent-chat': typeof ApiPublicPortalAiAgentChatRoute
+  '/api/public/portal/card-subscription': typeof ApiPublicPortalCardSubscriptionRoute
   '/api/public/portal/change-plan': typeof ApiPublicPortalChangePlanRoute
   '/api/public/portal/login-password': typeof ApiPublicPortalLoginPasswordRoute
   '/api/public/portal/logout': typeof ApiPublicPortalLogoutRoute
@@ -604,6 +614,7 @@ export interface FileRouteTypes {
     | '/api/public/portal/admin'
     | '/api/public/portal/agent-client-lookup'
     | '/api/public/portal/ai-agent-chat'
+    | '/api/public/portal/card-subscription'
     | '/api/public/portal/change-plan'
     | '/api/public/portal/login-password'
     | '/api/public/portal/logout'
@@ -663,6 +674,7 @@ export interface FileRouteTypes {
     | '/api/public/portal/admin'
     | '/api/public/portal/agent-client-lookup'
     | '/api/public/portal/ai-agent-chat'
+    | '/api/public/portal/card-subscription'
     | '/api/public/portal/change-plan'
     | '/api/public/portal/login-password'
     | '/api/public/portal/logout'
@@ -723,6 +735,7 @@ export interface FileRouteTypes {
     | '/api/public/portal/admin'
     | '/api/public/portal/agent-client-lookup'
     | '/api/public/portal/ai-agent-chat'
+    | '/api/public/portal/card-subscription'
     | '/api/public/portal/change-plan'
     | '/api/public/portal/login-password'
     | '/api/public/portal/logout'
@@ -765,6 +778,7 @@ export interface RootRouteChildren {
   ApiPublicPortalAdminRoute: typeof ApiPublicPortalAdminRoute
   ApiPublicPortalAgentClientLookupRoute: typeof ApiPublicPortalAgentClientLookupRoute
   ApiPublicPortalAiAgentChatRoute: typeof ApiPublicPortalAiAgentChatRoute
+  ApiPublicPortalCardSubscriptionRoute: typeof ApiPublicPortalCardSubscriptionRoute
   ApiPublicPortalChangePlanRoute: typeof ApiPublicPortalChangePlanRoute
   ApiPublicPortalLoginPasswordRoute: typeof ApiPublicPortalLoginPasswordRoute
   ApiPublicPortalLogoutRoute: typeof ApiPublicPortalLogoutRoute
@@ -1043,6 +1057,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicPortalAiAgentChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/portal/card-subscription': {
+      id: '/api/public/portal/card-subscription'
+      path: '/api/public/portal/card-subscription'
+      fullPath: '/api/public/portal/card-subscription'
+      preLoaderRoute: typeof ApiPublicPortalCardSubscriptionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/portal/change-plan': {
       id: '/api/public/portal/change-plan'
       path: '/api/public/portal/change-plan'
@@ -1292,6 +1313,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicPortalAdminRoute: ApiPublicPortalAdminRoute,
   ApiPublicPortalAgentClientLookupRoute: ApiPublicPortalAgentClientLookupRoute,
   ApiPublicPortalAiAgentChatRoute: ApiPublicPortalAiAgentChatRoute,
+  ApiPublicPortalCardSubscriptionRoute: ApiPublicPortalCardSubscriptionRoute,
   ApiPublicPortalChangePlanRoute: ApiPublicPortalChangePlanRoute,
   ApiPublicPortalLoginPasswordRoute: ApiPublicPortalLoginPasswordRoute,
   ApiPublicPortalLogoutRoute: ApiPublicPortalLogoutRoute,

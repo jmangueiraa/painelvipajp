@@ -96,6 +96,7 @@ describe("verifyAdminTokenViaLovable", () => {
       "send_reactivation_test",
       "set_server_auto_renewal",
       "set_server_auto_renewal_bulk",
+      "sync_due_dates_rboys",
     ]);
   });
 });

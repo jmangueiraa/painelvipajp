@@ -19,6 +19,16 @@ export const Route = createFileRoute("/api/public/portal/mp-webhook")({
             action?: string;
             data?: { id?: string | number };
           };
+          // Assinaturas (débito automático): preapproval / cobrança recorrente.
+          // Tabela ainda não migrada degrada: erro aqui não quebra o fluxo Pix.
+          try {
+            const { handleMpSubscriptionWebhook } = await import("@/lib/card-subscription-webhook.server");
+            const subResult = await handleMpSubscriptionWebhook(body, url);
+            if (subResult) return json({ ok: subResult.ok, subscription: subResult.outcome });
+          } catch (subErr) {
+            console.error("[mp-webhook] subscription handler failed:", subErr);
+          }
+
           const paymentId =
             body.data?.id ??
             url.searchParams.get("data.id") ??

@@ -48,6 +48,7 @@ import { ModernCardCheckout, type CardFormData } from "@/components/modern-card-
 import { supabase } from "@/integrations/supabase/client";
 import { RenewalSuccessCard } from "@/components/portal/renewal-success-card";
 import { ChangePlanModal } from "@/components/portal/change-plan-modal";
+import { CardSubscriptionCard } from "@/components/portal/card-subscription-card";
 import { invoicePaymentStatus } from "@/lib/portal-payment-status";
 import { triggerSendWhatsappEdgeFunction } from "@/lib/send-whatsapp-function";
 import { isPortalAdministrator } from "@/lib/portal-priority-payment";
@@ -1192,6 +1193,8 @@ function PortalDashboard() {
               {displayStatus === "ativo" ? "Ativo" : displayStatus === "vencido" ? "A vencer" : displayStatus}
             </span>
           </div>
+
+          <CardSubscriptionCard currentScreens={data.client.points} />
 
           <div className="px-1">
             <h1 className="text-xl font-black text-slate-900 tracking-tight">Minhas faturas</h1>

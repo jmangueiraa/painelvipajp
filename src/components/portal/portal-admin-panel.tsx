@@ -208,6 +208,7 @@ type AdminSnapshot = {
   };
   clients: AdminClientRow[];
   auto_renewal_overrides?: { server_login: string; service_type: string; auto_renewal_enabled: boolean }[];
+  card_subscriptions?: { client_id: string; server_login: string | null; status: string; screens: number; amount_cents: number; next_payment_date: string | null; last_charge_status: string | null }[];
   plans: AdminPlanRow[];
   servers: AdminServerRow[];
   store_products: AdminStoreProduct[];
@@ -2502,6 +2503,15 @@ function AdminServerClientsSubView({
     return map;
   }, [data.auto_renewal_overrides]);
 
+  const cardSubscriptionMap = useMemo(() => {
+    const map = new Map<string, NonNullable<AdminSnapshot["card_subscriptions"]>[number]>();
+    for (const s of data.card_subscriptions ?? []) {
+      if (s.server_login) map.set(s.server_login.trim().toLowerCase(), s);
+      if (s.client_id) map.set(`client:${s.client_id}`, s);
+    }
+    return map;
+  }, [data.card_subscriptions]);
+
   const toggleAutoRenewal = useMutation({
     mutationFn: ({ username, serviceType, enabled }: { username: string; serviceType: string; enabled: boolean }) =>
       adminPost("set_server_auto_renewal", { username, service_type: serviceType, enabled }),
@@ -2992,6 +3002,17 @@ function AdminServerClientsSubView({
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${autoRenewalEnabled ? "bg-sky-50 text-sky-700 border-sky-200" : "bg-slate-100 text-slate-500 border-slate-200"}`}>
                         {autoRenewalEnabled ? "Auto ON" : "Auto OFF"}
                       </span>
+                      {(() => {
+                        const cardSub = cardSubscriptionMap.get(client.username.trim().toLowerCase())
+                          ?? (localClient ? cardSubscriptionMap.get(`client:${localClient.id}`) : undefined);
+                        if (!cardSub) return null;
+                        return (
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${cardSub.status === "authorized" ? "bg-violet-50 text-violet-700 border-violet-200" : "bg-amber-50 text-amber-700 border-amber-200"}`}>
+                            {cardSub.status === "authorized" ? "💳 Débito auto" : "💳 Débito pendente"}
+                            {cardSub.last_charge_status === "rejected" ? " · recusado" : ""}
+                          </span>
+                        );
+                      })()}
                     </div>
 
                     {(client.name || client.notes) && (

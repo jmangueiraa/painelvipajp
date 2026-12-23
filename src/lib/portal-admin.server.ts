@@ -294,7 +294,18 @@ export async function getAdminFullSnapshot() {
     } catch { return []; }
   };
 
-  const [clientsRes, paymentsRes, storeProdsRes, settingsRow, catalog, autoRenewalOverrides] = await Promise.all([
+  const fetchCardSubscriptions = async () => {
+    try {
+      const res = await ((supabaseAdmin as any).from("card_subscriptions"))
+        .select("client_id,server_login,status,screens,amount_cents,next_payment_date,last_charge_status")
+        .eq("owner_id", ownerId)
+        .in("status", ["pending", "authorized", "paused"])
+        .limit(5000);
+      return res.error ? [] : (res.data ?? []);
+    } catch { return []; }
+  };
+
+  const [clientsRes, paymentsRes, storeProdsRes, settingsRow, catalog, autoRenewalOverrides, cardSubscriptions] = await Promise.all([
     fetchClients(),
     supabaseAdmin
       .from("payments")
@@ -308,6 +319,7 @@ export async function getAdminFullSnapshot() {
     getAdminSettingsRow(ownerId),
     fetchCatalogWithRpcFallback(ownerId),
     fetchAutoRenewalOverrides(),
+    fetchCardSubscriptions(),
   ]);
 
   const rawClients = (clientsRes.data ?? []) as any[];
@@ -560,6 +572,7 @@ export async function getAdminFullSnapshot() {
     },
     settings: safeSettings,
     auto_renewal_overrides: autoRenewalOverrides,
+    card_subscriptions: cardSubscriptions,
   };
 }
 
